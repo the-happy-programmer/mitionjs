@@ -1,0 +1,62 @@
+{
+  "name": "mitionjs",
+  "version": "0.1.0",
+  "description": "Type-safe, secure-by-default API routes and form handling for Next.js, Hono and any Fetch API runtime. Zero dependencies.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/the-happy-programmer/mitionjs.git",
+    "directory": "packages/mitionjs"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    }
+  },
+  "keywords": [
+    "api",
+    "validation",
+    "standard-schema",
+    "zod",
+    "valibot",
+    "nextjs",
+    "hono",
+    "middleware",
+    "security",
+    "type-safe",
+    "forms"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "test": "vitest run",
+    "check-types": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "size": "node scripts/size.mjs",
+    "prepublishOnly": "pnpm run build"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.15.0",
+    "hono": "^4.6.0",
+    "typescript": "5.5.4",
+    "valibot": "^1.0.0",
+    "vitest": "^3.0.0",
+    "zod": "^3.24.0"
+  }
+}

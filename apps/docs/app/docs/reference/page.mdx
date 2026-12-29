@@ -1,0 +1,88 @@
+export const metadata = { title: "API reference" };
+
+# API reference
+
+Everything exported from `mitionjs` and `mitionjs/client`.
+
+## mition()
+
+```ts
+function mition<Meta extends object = Record<string, unknown>>(options?: MitionOptions): MitionBuilder;
+```
+
+Creates a base. `Meta` describes the metadata routes can set with `.meta()`.
+
+| Option            | Type                                                         | Default                 |
+| ----------------- | ------------------------------------------------------------ | ----------------------- |
+| `headers`         | `HeadersInit`                                                | none                    |
+| `securityHeaders` | `boolean \| Record<string, string \| false>`                 | `true`                  |
+| `csrf`            | `boolean \| { origins?: string[] }`                          | `true`                  |
+| `limits`          | `{ bodySize?: number; depth?: number; keys?: number }`       | `1048576`, `32`, `1000` |
+| `accept`          | `("json" \| "form" \| "multipart")[]`                        | all three               |
+| `onError`         | `(error: MitionError, request: Request) => Response \| void` | none                    |
+
+## Builder methods
+
+Each method returns a new builder and leaves the one it was called on unchanged.
+
+| Method              | Description                                                   |
+| ------------------- | ------------------------------------------------------------- |
+| `.use(middleware)`  | Adds middleware. See [Middleware](/docs/middleware).          |
+| `.meta(meta)`       | Sets metadata for middleware to read.                         |
+| `.headers(headers)` | Adds headers to this route's responses.                       |
+| `.limits(limits)`   | Changes request limits for this route.                        |
+| `.query(schema)`    | Validates search params.                                      |
+| `.params(schema)`   | Validates path params.                                        |
+| `.body(schema)`     | Parses and validates the body.                                |
+| `.output(schema)`   | Validates and filters the handler's result.                   |
+| `.handle(handler)`  | Finishes the route and returns a handler for Next.js or Hono. |
+
+## Handler arguments
+
+| Argument  | Type                                   | Description                          |
+| --------- | -------------------------------------- | ------------------------------------ |
+| `request` | `Request`                              | The incoming request.                |
+| `ctx`     | Built by your middleware               | Values returned by middleware.       |
+| `meta`    | `Partial<Meta>`                        | Route metadata.                      |
+| `res`     | `{ status: number; headers: Headers }` | The response being built.            |
+| `query`   | Output of the query schema             | `undefined` when there is no schema. |
+| `params`  | Output of the params schema            | `undefined` when there is no schema. |
+| `body`    | Output of the body schema              | `undefined` when there is no schema. |
+
+Return data to send it as JSON with status `res.status` (200 by default), or `204` when there's nothing to send. Return a `Response` to send it as it is, with the configured headers added.
+
+## MitionError
+
+```ts
+class MitionError extends Error {
+  constructor(status: number, code?: string, message?: string, options?: MitionErrorOptions);
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+  readonly headers: HeadersInit | undefined;
+  readonly expose: boolean;
+}
+```
+
+See [Errors](/docs/errors).
+
+## Types
+
+| Export                     | Description                                          |
+| -------------------------- | ---------------------------------------------------- |
+| `InferInput<typeof R>`     | `{ query, params, body }` as the route accepts them. |
+| `InferOutput<typeof R>`    | The JSON the route responds with.                    |
+| `Route`                    | The type of a finished route.                        |
+| `MitionOptions`            | The options for `mition()`.                          |
+| `StandardSchemaV1`         | The Standard Schema interface.                       |
+| `DEFAULT_SECURITY_HEADERS` | The default security headers (a value, not a type).  |
+| `DEFAULT_LIMITS`           | The default limits (a value, not a type).            |
+
+## mitionjs/client
+
+| Export                         | Description                                                   |
+| ------------------------------ | ------------------------------------------------------------- |
+| `call<typeof R>(url, options)` | Sends a typed request. See [Typed client](/docs/client).      |
+| `MitionClientError`            | Thrown by `call()` when the response status isn't 2xx.        |
+| `InferInput`, `InferOutput`    | The same types as above.                                      |
+| `Jsonify<T>`                   | The type `T` becomes after `JSON.stringify` and `JSON.parse`. |

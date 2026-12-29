@@ -1,26 +1,27 @@
-## mitionsjs
+# mitionjs
 
-`mitionsjs` is a powerful and versatile library designed to simplify and enhance workflows for validation, schema definition, and error handling in modern applications. Built with a focus on developer experience, it provides a streamlined approach to managing authentication, input validation, and success/error handling, all within a unified and intuitive API.
+Type-safe, secure-by-default API routes and form handling for Next.js, Hono and any Fetch API runtime. Zero dependencies.
 
-## Why?
-
-- **Seamless Integration**: Designed to integrate effortlessly into any JavaScript or TypeScript project.
-- **Consistency and Clarity**: Enforces a structured approach to managing validation and schemas, reducing complexity in your codebase.
-- **Centralized Error and Success Management**: Handle outcomes efficiently with a clean, declarative structure.
-- **Developer-Friendly**: Simplifies common tasks while promoting clarity and maintainability.
-
-## Key Capabilities
-
-- **Procedure Handling**: Can execute a callback prior to data parsing (e.g., authentication or authorisation).
-- **Schema Enforcement**: Define and enforce schemas to guarantee data consistency and validity.
-- **Input Validation**: Validate inputs with precision and flexibility.
-- **Outcome Management**: Centralize how errors and successes are handled to improve control and maintainability.
-
-`mitionsjs` is the ideal choice for developers who value simplicity, consistency, and a superior developer experience in managing validation and data workflows.
-
-
-to install
+See [packages/mitionjs](./packages/mitionjs/README.md) for the library docs.
 
 ```bash
-npm i mitionsjs
+npm i mitionjs
+```
+
+## Repository
+
+| Path                                                   | What it is                                                        |
+| ------------------------------------------------------ | ----------------------------------------------------------------- |
+| `packages/mitionjs`                                    | The published npm package.                                        |
+| `apps/docs`                                            | The documentation website (Next.js), which also uses the package. |
+| `packages/ui`                                          | shadcn theme and shared React components for the website.         |
+| `packages/eslint-config`, `packages/typescript-config` | Shared tooling config.                                            |
+
+## Development
+
+```bash
+pnpm install
+pnpm build         # build everything
+pnpm test          # run the package tests
+pnpm dev           # run the docs site (rebuilds the package first)
 ```

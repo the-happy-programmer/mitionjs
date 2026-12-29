@@ -1,0 +1,45 @@
+export const metadata = { title: "Introduction" };
+
+# Introduction
+
+mitionjs is a small layer that sits in front of your API routes. It checks every request, validates the input against your schema, runs your handler with typed data and filters what goes back out.
+
+You write that layer once, as a base you share between routes, instead of copying auth checks, body parsing, error handling and headers into every route.
+
+```ts
+export const PATCH = authed // your shared middleware
+  .params(z.object({ id: z.string() }))
+  .body(z.object({ name: z.string().min(1) })) // JSON, forms or multipart
+  .output(User) // strips fields like passwordHash
+  .handle(({ params, body, ctx }) => {
+    if (params.id !== ctx.user.id) throw new MitionError(403); // users edit only themselves
+    return db.users.update(params.id, body);
+  });
+```
+
+## What it does for each request
+
+The checks always run in this order, and a request stops at the first one it fails:
+
+1. **Origin check.** Cross-site `POST`, `PUT`, `PATCH` and `DELETE` requests are refused, which blocks CSRF.
+2. **Your middleware.** Authentication and anything else you add with `.use()`, before the body is read.
+3. **Body limits.** Size, nesting depth and key limits. Prototype-pollution keys are dropped.
+4. **Input schemas.** Query, params and body are validated with your schemas.
+5. **Your handler.** It receives typed, validated data.
+6. **Output schema.** The response is validated, and fields the schema doesn't list are removed.
+
+Every response gets locked-down security headers, plus any headers you add yourself.
+
+## Where it runs
+
+mitionjs is built on the Fetch API standard (`Request` and `Response`), so one route works in:
+
+- **Next.js** App Router route handlers
+- **Hono**, on any runtime Hono supports
+- **Bun**, **Deno**, **Cloudflare Workers** and Node, anywhere you handle a `Request`
+
+It has no dependencies and adds about 3 KB (gzipped) to your server. The client helper is under 1 KB.
+
+## Bring your own validator
+
+Schemas can come from Zod, Valibot, ArkType or any other library that implements [Standard Schema](https://standardschema.dev). The examples in these docs use Zod.

@@ -1,0 +1,79 @@
+export const metadata = { title: "Validation" };
+
+# Validation
+
+Each part of a request has its own schema. Whatever a schema outputs is what your handler receives, so transforms, defaults and coercion carry through to the types.
+
+```ts
+export const GET = api
+  .params(z.object({ teamId: z.string().uuid() }))
+  .query(
+    z.object({
+      q: z.string().max(100).optional(),
+      limit: z.coerce.number().int().min(1).max(50).default(20),
+    }),
+  )
+  .handle(({ params, query }) => db.members.search(params.teamId, query));
+// query.limit is a number, not a string
+```
+
+| Method      | Validates                                                          |
+| ----------- | ------------------------------------------------------------------ |
+| `.query()`  | URL search params. A key sent more than once arrives as an array.  |
+| `.params()` | Path params from Next.js `context.params` or Hono `c.req.param()`. |
+| `.body()`   | The request body: JSON, URL-encoded form or multipart form.        |
+| `.output()` | What your handler returns, before it is sent.                      |
+
+Parts without a schema are `undefined` in your handler, so you can't read unvalidated input by accident.
+
+## Query values are strings
+
+Search params always arrive as strings. Use coercing schemas such as `z.coerce.number()` or `z.coerce.boolean()` to turn them into other types.
+
+## When validation fails
+
+The client gets a `400` with every issue and where it occurred:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Invalid body",
+    "details": {
+      "source": "body",
+      "issues": [{ "path": ["email"], "message": "Invalid email" }]
+    }
+  }
+}
+```
+
+To change this format, use [`onError`](/docs/errors#changing-the-error-format).
+
+## Output validation
+
+`.output()` checks what your handler returns before it is sent. With a schema that strips unknown keys, such as a Zod object, fields you didn't list never leave the server:
+
+```ts
+const PublicUser = z.object({ id: z.string(), name: z.string() });
+
+export const GET = api.output(PublicUser).handle(() => db.users.find(id)); // passwordHash, email and so on are removed
+```
+
+If the handler returns data that doesn't match the schema, the client gets a `500` and the details go to `onError`. The invalid data is never sent.
+
+<Callout kind="security" title="Leaks need a mistake in two places">
+  With an output schema, a new database column can't reach clients just because a query selected it. Someone
+  would also have to add it to the schema.
+</Callout>
+
+## Other validators
+
+Any [Standard Schema](https://standardschema.dev) validator works the same way. With Valibot:
+
+```ts
+import * as v from "valibot";
+
+export const POST = api
+  .body(v.object({ age: v.pipe(v.number(), v.minValue(18)) }))
+  .handle(({ body }) => body.age); // number
+```

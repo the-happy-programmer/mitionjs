@@ -1,0 +1,67 @@
+export const metadata = { title: "Middleware" };
+
+# Middleware
+
+Middleware runs before mitionjs reads the request body. Use it for authentication, permissions, rate limits and anything else several routes share.
+
+```ts
+const authed = api.use(async ({ request }) => {
+  const user = await getUserFromSession(request);
+  if (!user) throw new MitionError(401);
+  return { user };
+});
+```
+
+A middleware function can do one of three things:
+
+- **Return an object** to add its fields to `ctx`. Later middleware and the handler see them, fully typed.
+- **Return a `Response`** to answer straight away, for example a redirect.
+- **Throw a `MitionError`** to refuse the request with that status.
+
+Returning nothing lets the request continue unchanged.
+
+## Building on a base
+
+`.use()` returns a new base and leaves the original as it was. Stack bases to describe your access levels once:
+
+```ts
+export const api = mition();
+export const authed = api.use(requireUser);
+export const admin = authed.use(({ ctx }) => {
+  if (ctx.user.role !== "admin") throw new MitionError(403);
+});
+```
+
+Middleware runs in the order it was added, and each one sees the `ctx` built by those before it.
+
+## Middleware arguments
+
+| Argument  | Description                                                      |
+| --------- | ---------------------------------------------------------------- |
+| `request` | The incoming `Request`.                                          |
+| `ctx`     | Values added by earlier middleware.                              |
+| `meta`    | Metadata set on the route with `.meta()`.                        |
+| `res`     | The response being built. Set `res.status` or add `res.headers`. |
+
+## Route metadata
+
+Give `mition()` a type for your metadata, set it per route with `.meta()`, and read it in middleware. This lets one middleware treat routes differently:
+
+```ts
+type Meta = { rateLimit?: number };
+
+const api = mition<Meta>().use(async ({ request, meta, res }) => {
+  const limit = meta.rateLimit ?? 100;
+  const { remaining } = await rateLimiter.hit(clientIp(request), limit);
+  res.headers.set("x-ratelimit-remaining", String(remaining));
+  if (remaining < 0) throw new MitionError(429, undefined, undefined, { headers: { "retry-after": "60" } });
+});
+
+export const POST = api.meta({ rateLimit: 5 }).handle(/* ... */);
+```
+
+Headers set on `res` are also sent when the request fails, so clients see rate-limit headers on a `429` too.
+
+## Why it runs before parsing
+
+An attacker who isn't signed in can't make your server read, parse or validate a large body. The request is refused while its body is still unread.

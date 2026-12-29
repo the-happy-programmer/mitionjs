@@ -1,102 +1,100 @@
-import Image, { type ImageProps } from "next/image";
-import { Button } from "@repo/ui/button";
-import styles from "./page.module.css";
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { buttonVariants } from "@repo/ui/components/button";
+import { CodeBlock, highlight } from "@repo/ui/components/code-block";
+import { CopyButton } from "@repo/ui/components/copy-button";
+import { RequestLab } from "@/components/request-lab";
+import { CLIENT_EXAMPLE, FEATURES, INSTALL_COMMAND } from "@/constants/home";
+import { STAGES } from "@/constants/lab";
+import { labRouteSource, runLab } from "@/lib/lab/run";
+import type { LabItem, LabResult } from "@/types/lab";
 
-type Props = Omit<ImageProps, "src"> & {
-  srcLight: string;
-  srcDark: string;
-};
+function isJson(result: LabResult): boolean {
+  return result.request.headers.some(([name, value]) => name === "content-type" && value.includes("json"));
+}
 
-const ThemeImage = (props: Props) => {
-  const { srcLight, srcDark, ...rest } = props;
+/** Highlights each lab request and response on the server, so the client receives finished HTML. */
+async function toLabItem(result: LabResult): Promise<LabItem> {
+  const [requestHtml, responseHtml] = await Promise.all([
+    highlight(result.request.body, isJson(result) ? "json" : "text"),
+    highlight(result.response.body || "(no body)", result.response.body ? "json" : "text"),
+  ]);
+  return { ...result, requestHtml, responseHtml };
+}
+
+export default async function Home() {
+  const [results, source] = await Promise.all([runLab(), labRouteSource()]);
+  const items = await Promise.all(results.map(toLabItem));
 
   return (
-    <>
-      <Image {...rest} src={srcLight} className="imgLight" />
-      <Image {...rest} src={srcDark} className="imgDark" />
-    </>
-  );
-};
-
-export default function Home() {
-  return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <ThemeImage
-          className={styles.logo}
-          srcLight="turborepo-dark.svg"
-          srcDark="turborepo-light.svg"
-          alt="Turborepo logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol>
-          <li>
-            Get started by editing <code>apps/docs/app/page.tsx</code>
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
-
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new/clone?demo-description=Learn+to+implement+a+monorepo+with+a+two+Next.js+sites+that+has+installed+three+local+packages.&demo-image=%2F%2Fimages.ctfassets.net%2Fe5382hct74si%2F4K8ZISWAzJ8X1504ca0zmC%2F0b21a1c6246add355e55816278ef54bc%2FBasic.png&demo-title=Monorepo+with+Turborepo&demo-url=https%3A%2F%2Fexamples-basic-web.vercel.sh%2F&from=templates&project-name=Monorepo+with+Turborepo&repository-name=monorepo-turborepo&repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fturborepo%2Ftree%2Fmain%2Fexamples%2Fbasic&root-directory=apps%2Fdocs&skippable-integrations=1&teamSlug=vercel&utm_source=create-turbo"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            href="https://turbo.build/repo/docs?utm_source"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondary}
-          >
-            Read our docs
-          </a>
+    <main id="main" className="mx-auto max-w-6xl px-4 sm:px-6">
+      <section className="grid gap-8 py-16 md:grid-cols-[1.15fr_1fr] md:items-end md:gap-14 md:py-24">
+        <h1 className="text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+          Every request checked before your code runs.
+        </h1>
+        <div className="grid gap-6">
+          <p className="text-lg leading-relaxed text-muted-foreground">
+            mitionjs puts typed input, typed output and secure defaults in front of your Next.js and Hono
+            routes. You write the checks once instead of in every route.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex h-9 items-center gap-1 rounded-md border bg-muted/50 pr-1 pl-3 font-mono text-sm">
+              <span aria-hidden="true" className="text-muted-foreground select-none">
+                $
+              </span>
+              <code className="pl-1.5">{INSTALL_COMMAND}</code>
+              <CopyButton text={INSTALL_COMMAND} label="Copy install command" />
+            </div>
+            <Link href="/docs/quick-start" className={buttonVariants({ size: "lg" })}>
+              Read the quick start <ArrowRight data-icon="inline-end" />
+            </Link>
+          </div>
         </div>
-        <Button appName="docs" className={styles.secondary}>
-          Open alert
-        </Button>
-      </main>
-      <footer className={styles.footer}>
-        <a
-          href="https://vercel.com/templates?search=turborepo&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          href="https://turbo.build?utm_source=create-turbo"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to turbo.build →
-        </a>
+      </section>
+
+      <section className="border-t py-16" aria-labelledby="lab-title">
+        <div className="mb-8 grid gap-3 md:grid-cols-[1.15fr_1fr] md:items-end md:gap-14">
+          <h2 id="lab-title" className="text-3xl font-semibold tracking-tight">
+            Send a request
+          </h2>
+          <p className="text-muted-foreground">
+            Pick a request to send to the route below. These are real responses: mitionjs produced them when
+            this site was built.
+          </p>
+        </div>
+        <RequestLab items={items} stages={STAGES} />
+        <CodeBlock code={source} title="app/api/users/[id]/route.ts" />
+      </section>
+
+      <section
+        className="grid gap-12 border-t py-16 lg:grid-cols-[1fr_1.1fr]"
+        aria-labelledby="features-title"
+      >
+        <div>
+          <h2 id="features-title" className="mb-8 text-3xl font-semibold tracking-tight">
+            What you get
+          </h2>
+          <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+            {FEATURES.map((feature) => (
+              <div key={feature.title} className="border-l-2 border-primary/30 pl-4">
+                <dt className="font-medium">{feature.title}</dt>
+                <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{feature.body}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div>
+          <h3 className="text-lg font-medium">The client knows what each route returns</h3>
+          <CodeBlock code={CLIENT_EXAMPLE} title="app/profile/save.ts" />
+        </div>
+      </section>
+
+      <footer className="flex justify-between border-t py-8 text-sm text-muted-foreground">
+        <p>MIT licensed.</p>
+        <Link href="/docs" className="hover:text-foreground">
+          Documentation
+        </Link>
       </footer>
-    </div>
+    </main>
   );
 }

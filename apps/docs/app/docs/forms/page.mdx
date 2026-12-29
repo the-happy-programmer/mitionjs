@@ -1,0 +1,71 @@
+export const metadata = { title: "Forms and files" };
+
+# Forms and files
+
+`.body()` reads three content types, so an HTML form can post straight to a route:
+
+| Content type                        | Becomes                                 |
+| ----------------------------------- | --------------------------------------- |
+| `application/json`                  | The parsed JSON                         |
+| `application/x-www-form-urlencoded` | An object of strings                    |
+| `multipart/form-data`               | An object of strings and `File` objects |
+
+Any other content type is refused with `415`. To accept fewer types, set `accept: ["json"]` in `mition()`.
+
+## A plain HTML form
+
+```tsx
+<form method="post" action="/api/newsletter">
+  <input name="email" type="email" required />
+  <label>
+    <input name="topics" type="checkbox" value="releases" /> Releases
+  </label>
+  <label>
+    <input name="topics" type="checkbox" value="security" /> Security notices
+  </label>
+  <button>Subscribe</button>
+</form>
+```
+
+```ts
+// app/api/newsletter/route.ts
+export const POST = api
+  .body(
+    z.object({
+      email: z.string().email(),
+      topics: z.union([z.string(), z.array(z.string())]).optional(),
+    }),
+  )
+  .handle(({ body }) => subscribe(body.email, [body.topics ?? []].flat()));
+```
+
+A field sent once is a string. A field sent more than once, such as checked boxes with the same name, is an array.
+
+<Callout kind="warning" title="Form values are always strings">
+  Use `z.coerce.number()`, `z.coerce.boolean()` and similar for numbers and checkboxes. An empty input arrives
+  as an empty string, not as a missing field.
+</Callout>
+
+## File uploads
+
+Files in multipart bodies arrive as `File` objects:
+
+```ts
+export const POST = authed
+  .limits({ bodySize: 5 * 1024 * 1024 })
+  .body(
+    z.object({
+      caption: z.string().max(200),
+      photo: z
+        .instanceof(File)
+        .refine((f) => ["image/png", "image/jpeg"].includes(f.type), "PNG or JPEG only"),
+    }),
+  )
+  .handle(async ({ body, ctx }) => storage.put(ctx.user.id, await body.photo.arrayBuffer()));
+```
+
+The whole body is capped at 1 MiB by default. Raise it for upload routes with `.limits()`, which affects only that route. A file's `type` is whatever the browser sent, so check the contents too if it matters.
+
+## Protection against forged forms
+
+Cross-site form posts are refused before your middleware runs. Another site can't submit a hidden form to your routes using your users' cookies. See [Security model](/docs/security#csrf).
