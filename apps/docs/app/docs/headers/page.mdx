@@ -1,0 +1,75 @@
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/headers",
+  "Set headers for every route, one route or one response. Security headers are on by default and every set-cookie value is kept.",
+);
+
+# Headers
+
+Add headers at the level where they belong: every route, one route or one response.
+
+```ts
+const api = mition({ headers: { "x-api-version": "2" } }); // every route
+
+export const GET = api
+  .headers({ "cache-control": "public, max-age=300" }) // this route
+  .handle(({ res }) => {
+    res.headers.set("x-request-id", crypto.randomUUID()); // this response
+    return data;
+  });
+```
+
+When the same header is set at several levels, the most specific one wins:
+
+1. The security headers mitionjs adds by default
+2. `headers` in `mition()`
+3. `.headers()` on the route
+4. `res.headers` in middleware or the handler
+5. Headers on a `Response` you return yourself
+
+`set-cookie` is the exception: every value is kept, so cookies from different levels are all sent.
+
+## Security headers
+
+These are sent on every response by default:
+
+| Header                         | Value                                        | Why                                               |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------------- |
+| `cache-control`                | `no-store`                                   | Private data isn't stored by browsers or proxies. |
+| `content-security-policy`      | `default-src 'none'; frame-ancestors 'none'` | A JSON response can't load or run anything.       |
+| `cross-origin-resource-policy` | `same-origin`                                | Other sites can't embed your responses.           |
+| `referrer-policy`              | `no-referrer`                                | URLs aren't leaked to other sites.                |
+| `x-content-type-options`       | `nosniff`                                    | Browsers won't treat JSON as HTML or script.      |
+| `x-frame-options`              | `DENY`                                       | Responses can't be framed (older browsers).       |
+
+Change or remove them in `mition()`:
+
+```ts
+mition({
+  securityHeaders: {
+    "cache-control": "private, max-age=60", // change one
+    "x-frame-options": false, // remove one
+  },
+});
+
+mition({ securityHeaders: false }); // send none
+```
+
+<Callout kind="warning" title="Returning HTML">
+  The default content security policy blocks everything, which is right for JSON. If a route returns HTML, set
+  its own `content-security-policy` with `.headers()`.
+</Callout>
+
+## Reading request headers
+
+Request headers are on `request.headers`, in middleware and in handlers:
+
+```ts
+api.use(async ({ request }) => {
+  // Look the key up (store keys hashed); don't compare secrets with === yourself.
+  const client = await apiKeys.verify(request.headers.get("x-api-key"));
+  if (!client) throw new MitionError(401);
+  return { client };
+});
+```

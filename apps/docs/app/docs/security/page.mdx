@@ -1,0 +1,82 @@
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/security",
+  "CSRF checks, body limits, prototype-pollution filtering and private server errors, all on by default. See what each one does and how to loosen it.",
+);
+
+# Security model
+
+Every protection on this page is on by default. You can loosen each one, but you never have to remember to turn one on.
+
+## CSRF
+
+A CSRF attack tricks a signed-in user's browser into sending a request to your API from another site, for example with a hidden form that submits itself. The browser attaches the user's cookies, so the request looks genuine.
+
+mitionjs refuses `POST`, `PUT`, `PATCH` and `DELETE` requests when:
+
+- the `Origin` header isn't your API's own origin, the host the request was sent to, or an origin you listed, or
+- there is no `Origin` header and `Sec-Fetch-Site` is `cross-site`.
+
+Browsers set both headers themselves, and pages can't forge them. Requests with neither header come from servers, scripts and webhooks. They don't carry a user's browser cookies, so they're allowed.
+
+If your frontend and API are on different origins, list the frontend:
+
+```ts
+mition({ csrf: { origins: ["https://app.example.com"] } });
+```
+
+`csrf: false` turns the check off. Only do that if the API doesn't use cookies for authentication.
+
+<Callout kind="note" title="CSRF is not CORS">
+  The origin check stops other sites from changing data. It doesn't control which sites can read responses:
+  that's CORS, which depends on how you deploy. Add it as middleware or at your host.
+</Callout>
+
+## Oversized bodies
+
+Bodies are limited to 1 MiB by default. A `Content-Length` over the limit is refused before anything is read. Bodies without one, or with a false one, are counted as they stream in, and reading stops as soon as the limit is passed. The rest of the body is never read.
+
+```ts
+mition({ limits: { bodySize: 256 * 1024 } }); // every route
+api.limits({ bodySize: 10 * 1024 * 1024 }); // one route
+```
+
+## Prototype pollution
+
+A body like `{"__proto__": {"isAdmin": true}}` can give every object in your app an `isAdmin` property if it's merged carelessly. mitionjs drops the `__proto__`, `constructor` and `prototype` keys from JSON bodies, forms and query strings at every level, before your schema sees them. Form and query data is also built on objects with no prototype.
+
+## Expensive payloads
+
+Deeply nested JSON and bodies with huge numbers of fields can use a lot of CPU in validation. The defaults allow 32 levels of nesting and 1000 keys or fields per request. Larger payloads are refused with `400 PAYLOAD_TOO_COMPLEX`.
+
+```ts
+mition({ limits: { depth: 16, keys: 200 } });
+```
+
+## Parsing before authentication
+
+Middleware runs before the body is read. A request that fails authentication is refused while its body is still unread, so attackers who aren't signed in can't make your server parse large or malicious payloads.
+
+## Data leaks
+
+- **Output schemas** remove fields you didn't list, such as password hashes and internal flags, before a response is sent.
+- **Server errors** only reveal their code. Stack traces, database errors and messages from libraries go to `onError` and never to the client.
+- **`cache-control: no-store`** keeps private responses out of shared caches.
+
+## Content-type confusion
+
+`.body()` accepts only JSON, URL-encoded and multipart bodies, or fewer if you set `accept`. Anything else is refused with `415`, so a route never parses a format you didn't plan for.
+
+## Response headers
+
+Every response includes headers that stop browsers from sniffing JSON as HTML, framing your responses or leaking URLs through the referrer. See [Security headers](/docs/headers#security-headers).
+
+## What you still need to do
+
+mitionjs protects the request layer. These depend on your app:
+
+- **Authentication and permissions.** Write them as middleware, once.
+- **Rate limiting.** It needs storage, such as Redis or KV. See the [rate-limit example](/docs/middleware#route-metadata).
+- **CORS**, when browsers on other origins need to read your API.
+- **Checking uploaded files' contents.** A file's type is what the browser claims.

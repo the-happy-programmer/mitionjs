@@ -1,50 +1,154 @@
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Site-wide styles that utilities can't express: long-form MDX content and
+ * the lab's stamp animation. Colours come only from the theme variables in
+ * @repo/ui/globals.css. Rules sit in the components layer so utilities win.
+ *
+ * The theme is imported here, not in layout.tsx, so Tailwind declares its
+ * layer order before the components layer below is first seen. Otherwise
+ * the browser ranks this layer under Tailwind's reset.
+ */
+@import "@repo/ui/globals.css";
+@layer components {
+  .prose {
+    max-width: 46rem;
+    font-size: 0.975rem;
+    line-height: 1.75;
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  .prose > h1 {
+    margin: 0 0 0.75rem;
+    font-size: 2.25rem;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+
+  .prose > h1 + p {
+    margin-bottom: 2rem;
+    font-size: 1.125rem;
+    line-height: 1.65;
+    color: var(--muted-foreground);
+  }
+
+  .prose > h2 {
+    margin: 3rem 0 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.5rem;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    scroll-margin-top: 5rem;
+  }
+
+  .prose > h3 {
+    margin: 2rem 0 0.75rem;
+    font-size: 1.15rem;
+    font-weight: 600;
+    scroll-margin-top: 5rem;
+  }
+
+  .prose > h2 > a,
+  .prose > h3 > a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .prose > h2 > a:hover,
+  .prose > h3 > a:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--border);
+    text-underline-offset: 0.3em;
+  }
+
+  .prose > p,
+  .prose > ul,
+  .prose > ol {
+    margin: 0 0 1.1rem;
+  }
+
+  .prose > ul,
+  .prose > ol {
+    padding-left: 1.25rem;
+  }
+
+  .prose > ul {
+    list-style: disc;
+  }
+
+  .prose > ol {
+    list-style: decimal;
+  }
+
+  .prose li + li {
+    margin-top: 0.4rem;
+  }
+
+  .prose li::marker {
+    color: var(--muted-foreground);
+  }
+
+  .prose strong {
+    font-weight: 600;
+  }
+
+  .prose a {
+    color: var(--primary);
+    font-weight: 500;
+    text-underline-offset: 0.25em;
+  }
+
+  .prose :not(pre) > code {
+    padding: 0.15em 0.35em;
+    font-size: 0.85em;
+    background: var(--muted);
+    border-radius: calc(var(--radius) * 0.6);
+  }
+
+  .prose .table-wrap {
+    margin: 1.5rem 0 1.75rem;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .prose table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .prose th {
+    text-align: left;
+    font-weight: 500;
+    background: var(--muted);
+  }
+
+  .prose th,
+  .prose td {
+    vertical-align: top;
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .prose tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .prose td code {
+    white-space: nowrap;
   }
 }
 
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
-  color: var(--foreground);
-  background: var(--background);
-}
-
-* {
-  box-sizing: border-box;
-  padding: 0;
-  margin: 0;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.imgDark {
-  display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
+/* The lab's verdict stamp lands once per request. */
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-9deg) scale(1.35);
   }
-
-  .imgLight {
-    display: none;
-  }
-  .imgDark {
-    display: unset;
+  to {
+    opacity: 1;
+    transform: rotate(-5deg) scale(1);
   }
 }

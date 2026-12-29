@@ -5,15 +5,18 @@
     "build": "turbo build",
     "dev": "turbo dev",
     "lint": "turbo lint",
-    "format": "prettier --write \"**/*.{ts,tsx,md}\""
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,css,md,mdx,json,yml}\"",
+    "test": "turbo test",
+    "check-types": "turbo check-types",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,css,md,mdx,json,yml}\""
   },
   "devDependencies": {
-    "prettier": "^3.2.5",
-    "turbo": "^2.3.3",
-    "typescript": "5.5.4"
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.18",
+    "typescript": "6.0.3"
   },
   "packageManager": "pnpm@9.0.0",
   "engines": {
-    "node": ">=18"
+    "node": ">=22.12"
   }
 }

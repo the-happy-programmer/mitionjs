@@ -1,0 +1,71 @@
+{
+  "name": "mitionjs",
+  "version": "0.1.0",
+  "description": "Type-safe, secure-by-default API routes and form handling for Next.js, Hono and any Fetch API runtime. Zero dependencies.",
+  "license": "MIT",
+  "homepage": "https://github.com/the-happy-programmer/mitionjs/tree/main/packages/mitionjs#readme",
+  "bugs": {
+    "url": "https://github.com/the-happy-programmer/mitionjs/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/the-happy-programmer/mitionjs.git",
+    "directory": "packages/mitionjs"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "keywords": [
+    "api",
+    "validation",
+    "standard-schema",
+    "zod",
+    "valibot",
+    "nextjs",
+    "hono",
+    "middleware",
+    "security",
+    "type-safe",
+    "forms"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "test": "vitest run",
+    "check-types": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "size": "node scripts/size.mjs",
+    "prepublishOnly": "pnpm run build && pnpm run test && pnpm run size"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "hono": "^5.0.6",
+    "typescript": "6.0.3",
+    "valibot": "^1.6.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

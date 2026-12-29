@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "check-types": {
+      "dependsOn": ["^check-types", "build"]
+    },
+    "build": {
+      "env": ["NODE_ENV", "SITE_URL", "VERCEL_ENV", "VERCEL_PROJECT_PRODUCTION_URL"]
+    }
+  }
+}

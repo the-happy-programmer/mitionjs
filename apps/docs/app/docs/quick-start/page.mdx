@@ -1,0 +1,89 @@
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/quick-start",
+  "Install mitionjs, create a shared base with your headers, errors and auth, then build your first type-safe API route from it.",
+);
+
+# Quick start
+
+Install mitionjs, create a shared base, then build your first route from it.
+
+## Install
+
+```bash
+npm i mitionjs zod
+```
+
+Zod is only an example. Any [Standard Schema](https://standardschema.dev) validator works.
+
+## Create a base
+
+A base holds what every route shares: headers, error handling and middleware. Create it once.
+
+```ts
+// lib/api.ts
+import { mition, MitionError } from "mitionjs";
+
+export const api = mition({
+  headers: { "x-api-version": "1" },
+  onError: (error) => {
+    if (error.status >= 500) console.error(error.cause ?? error);
+  },
+});
+
+export const authed = api.use(async ({ request }) => {
+  const user = await getUserFromSession(request);
+  if (!user) throw new MitionError(401);
+  return { user };
+});
+```
+
+`authed` is a new base that includes everything in `api`, plus the auth check. Use `api` for public routes and `authed` for private ones.
+
+## Build a route
+
+```ts
+// app/api/users/[id]/route.ts
+import { MitionError } from "mitionjs";
+import { z } from "zod";
+import { api, authed } from "@/lib/api";
+
+const User = z.object({ id: z.string(), name: z.string() });
+
+export const GET = api
+  .params(z.object({ id: z.string() }))
+  .output(User)
+  .handle(({ params }) => db.users.find(params.id));
+
+export const PATCH = authed
+  .params(z.object({ id: z.string() }))
+  .body(z.object({ name: z.string().trim().min(1).max(60) }))
+  .output(User)
+  .handle(({ params, body, ctx }) => {
+    if (params.id !== ctx.user.id) throw new MitionError(403);
+    return db.users.update(params.id, body);
+  });
+```
+
+Inside each handler, `params`, `body` and `ctx.user` are typed. Return plain data and mitionjs sends it as JSON.
+
+Validation tells you the input is well formed, not that this user may act on it. Check permissions, like the `ctx.user.id` comparison above, in every handler that reads or changes someone's data.
+
+## Call it with types
+
+```ts
+import { call } from "mitionjs/client";
+import type { GET } from "@/app/api/users/[id]/route";
+
+const user = await call<typeof GET>("/api/users/42");
+// user: { id: string; name: string }
+```
+
+The route is imported with `import type`, so none of your server code is bundled into the browser.
+
+## Next steps
+
+- [Next.js](/docs/nextjs) and [Hono](/docs/hono) cover framework details.
+- [Middleware](/docs/middleware) explains how to share auth, rate limits and logging.
+- [Security model](/docs/security) lists what is protected by default.

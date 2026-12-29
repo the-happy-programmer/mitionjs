@@ -1,36 +1,20 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/create-next-app).
+# mitionjs docs
 
-## Getting Started
-
-First, run the development server:
+The documentation site for [mitionjs](../../packages/mitionjs). See `CLAUDE.md` in this folder for how it's organised and the rules it follows.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm dev --filter=docs   # from the repo root: http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Docs pages are MDX files at `app/docs/<slug>/page.mdx`. The sidebar order lives in `constants/nav.ts`.
+- The request lab on the home page runs the real mitionjs package at build time (`lib/lab/run.ts`) against the example route in `lib/lab/route.ts`, so every response it shows is genuine output.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deploying
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load Inter, a custom Google Font.
+The site is fully static. On Vercel, create a project with **Root Directory** `apps/docs`; the framework, build command and Turborepo are detected.
 
-## Learn More
+| Variable   | Required                                     | Purpose                                                                                                             |
+| ---------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `SITE_URL` | Off Vercel, or to override the Vercel domain | The public origin, e.g. `https://mitionjs.dev`. Used for canonical URLs, the sitemap, robots.txt and link previews. |
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+On Vercel, `VERCEL_PROJECT_PRODUCTION_URL` supplies the origin when `SITE_URL` isn't set, and preview deployments are kept out of search results. An invalid value fails the build. Without either variable the build uses `http://localhost:3000`, which is only right for local builds.

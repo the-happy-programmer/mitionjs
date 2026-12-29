@@ -1,0 +1,74 @@
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/client",
+  "call() from mitionjs/client sends a request and returns the route's response, typed from the route itself, without shipping server code.",
+);
+
+# Typed client
+
+`call()` from `mitionjs/client` sends a request to a route and returns its response, typed from the route itself.
+
+```ts
+import { call } from "mitionjs/client";
+import type { GET, PATCH } from "@/app/api/users/[id]/route";
+
+const user = await call<typeof GET>("/api/users/42");
+
+const updated = await call<typeof PATCH>("/api/users/42", {
+  method: "PATCH",
+  body: { name: "Ada" },
+});
+```
+
+Always import routes with `import type`. Type imports are removed at build time, so no server code reaches the browser.
+
+## What gets typed
+
+- **`query` and `body`** match the route's input schemas. They are required when the schema requires them.
+- **The result** matches the route's output schema, or what the handler returns if there isn't one.
+- **JSON conversion is applied to the types.** A `Date` returned by the handler is a `string` in the result, because that's what arrives over the network.
+
+You can also use the types without `call()`:
+
+```ts
+import type { InferInput, InferOutput } from "mitionjs";
+
+type User = InferOutput<typeof GET>;
+type UpdateInput = InferInput<typeof PATCH>["body"];
+```
+
+## Options
+
+| Option    | Description                                                                     |
+| --------- | ------------------------------------------------------------------------------- |
+| `query`   | Search params. Arrays are sent as repeated keys.                                |
+| `body`    | Sent as JSON. `FormData`, `URLSearchParams` and `Blob` are sent as they are.    |
+| `method`  | Defaults to `POST` when there is a body and `GET` otherwise.                    |
+| `headers` | Extra request headers.                                                          |
+| `signal`  | An `AbortSignal` to cancel the request.                                         |
+| `init`    | Other `fetch` options, such as `credentials` or Next.js `next: { revalidate }`. |
+| `fetch`   | A custom `fetch`, for tests or server-side calls.                               |
+
+## Errors
+
+When the response status isn't 2xx, `call()` throws a `MitionClientError` with the server's error fields:
+
+```ts
+import { call, MitionClientError } from "mitionjs/client";
+
+try {
+  await call<typeof PATCH>("/api/users/42", { method: "PATCH", body: { name: "" } });
+} catch (error) {
+  if (error instanceof MitionClientError && error.code === "VALIDATION_ERROR") {
+    showFieldErrors(error.details);
+  }
+}
+```
+
+| Property  | Description                                |
+| --------- | ------------------------------------------ |
+| `status`  | The HTTP status.                           |
+| `code`    | The error code, such as `NOT_FOUND`.       |
+| `message` | The error message.                         |
+| `details` | The error details, if the server sent any. |

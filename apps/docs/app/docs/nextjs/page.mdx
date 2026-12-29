@@ -1,0 +1,66 @@
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/nextjs",
+  "Use mitionjs routes as Next.js App Router route handlers, with validated dynamic segments, cookies and typed responses.",
+);
+
+# Next.js
+
+Routes built with mitionjs are standard App Router route handlers. Export them under the HTTP method name.
+
+```ts
+// app/api/posts/route.ts
+import { z } from "zod";
+import { api, authed } from "@/lib/api";
+
+export const GET = api
+  .query(z.object({ page: z.coerce.number().int().min(1).default(1) }))
+  .handle(({ query }) => db.posts.list({ page: query.page }));
+
+export const POST = authed
+  .body(z.object({ title: z.string().min(1), body: z.string() }))
+  .handle(({ body, ctx, res }) => {
+    res.status = 201;
+    return db.posts.create({ ...body, authorId: ctx.user.id });
+  });
+```
+
+## Dynamic segments
+
+Next.js passes dynamic segments such as `[id]` as `context.params`. Since Next.js 15 that is a Promise. mitionjs awaits it and validates it with your `.params()` schema.
+
+```ts
+// app/api/posts/[id]/route.ts
+export const GET = api.params(z.object({ id: z.uuid() })).handle(({ params }) => db.posts.find(params.id));
+```
+
+A request whose `id` isn't a UUID gets a `400` before your handler runs.
+
+## Cookies and sessions
+
+Read cookies from the request in middleware, and set them through `res.headers`:
+
+```ts
+export const login = api
+  .body(z.object({ email: z.email(), password: z.string() }))
+  .handle(async ({ body, res }) => {
+    const session = await signIn(body.email, body.password);
+    res.headers.append("set-cookie", `session=${session.id}; HttpOnly; Secure; SameSite=Lax; Path=/`);
+    return { ok: true };
+  });
+```
+
+Each `set-cookie` you append is kept, so you can set several in one response.
+
+## Caching
+
+Responses are sent with `cache-control: no-store` by default, so private data is never cached. For a public route that is safe to cache, set your own value:
+
+```ts
+export const GET = api.headers({ "cache-control": "public, max-age=60" }).handle(() => db.posts.popular());
+```
+
+## Behind a proxy
+
+The origin check compares the browser's `Origin` header with the host the request was sent to, using `x-forwarded-host` when it is set. This works on Vercel and behind most proxies. If your site and API are on different domains, list the site's origin. See [Security model](/docs/security#csrf).
