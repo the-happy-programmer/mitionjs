@@ -53,9 +53,10 @@ pnpm dev          # the docs site (builds the package first)
 ## Releasing (maintainers)
 
 1. Bump `version` in `packages/mitionjs/package.json` and merge to `main`.
-2. Push a tag that matches it, e.g. `v0.1.0`. The [release workflow](.github/workflows/release.yml) runs every check again and publishes to npm with provenance through npm trusted publishing, so no npm token is stored anywhere.
+2. Push a tag that matches it, e.g. `v0.1.0`. The [release workflow](.github/workflows/release.yml) runs every check again and stages the version on npm with provenance through npm trusted publishing, so no npm token is stored anywhere.
+3. Approve the staged version with 2FA on npmjs.com (your account's **Staged Packages** page) or with `npm stage list` and `npm stage approve <stage-id>`. Until then it isn't installable.
 
-Before the first release, configure a trusted publisher for `mitionjs` on npmjs.com (repository `the-happy-programmer/mitionjs`, workflow `release.yml`, environment `npm`).
+The trusted publisher for `mitionjs` on npmjs.com (repository `the-happy-programmer/mitionjs`, workflow `release.yml`, environment `npm`) is allowed to stage only, not to publish directly. Keep it that way.
 
 ## License
 
