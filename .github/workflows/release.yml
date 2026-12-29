@@ -1,6 +1,8 @@
-# Publishes mitionjs to npm when a tag like v0.1.0 is pushed. It uses npm trusted
-# publishing (OIDC), so no npm token is stored in the repo or its secrets, and
-# every release carries a provenance statement linking it to this workflow run.
+# Stages a mitionjs release on npm when a tag like v0.1.0 is pushed. It uses npm
+# trusted publishing (OIDC), so no npm token is stored in the repo or its secrets,
+# and every release carries a provenance statement linking it to this workflow run.
+# The trusted publisher may only stage: a maintainer approves each version with 2FA
+# before it goes live, so a compromised run can't ship a release on its own.
 name: Release
 
 on:
@@ -35,9 +37,9 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: test "v$(node -p "require('./packages/mitionjs/package.json').version")" = "$TAG"
-      # pnpm pack swaps workspace: versions for real ones; npm publishes the tarball through OIDC.
-      - name: Publish
+      # pnpm pack swaps workspace: versions for real ones; npm stages the tarball through OIDC.
+      - name: Stage the release on npm
         working-directory: packages/mitionjs
         run: |
           pnpm pack --pack-destination "$RUNNER_TEMP"
-          npm publish "$RUNNER_TEMP"/mitionjs-*.tgz --provenance --access public
+          npm stage publish "$RUNNER_TEMP"/mitionjs-*.tgz --provenance --access public
