@@ -1,4 +1,9 @@
-export const metadata = { title: "Forms and files" };
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/forms",
+  "Accept JSON, URL-encoded forms and multipart file uploads in one route. Repeated fields become arrays and files arrive as File objects.",
+);
 
 # Forms and files
 
@@ -32,7 +37,7 @@ Any other content type is refused with `415`. To accept fewer types, set `accept
 export const POST = api
   .body(
     z.object({
-      email: z.string().email(),
+      email: z.email(),
       topics: z.union([z.string(), z.array(z.string())]).optional(),
     }),
   )

@@ -4,10 +4,14 @@ import { buttonVariants } from "@repo/ui/components/button";
 import { CodeBlock, highlight } from "@repo/ui/components/code-block";
 import { CopyButton } from "@repo/ui/components/copy-button";
 import { RequestLab } from "@/components/request-lab";
-import { CLIENT_EXAMPLE, FEATURES, INSTALL_COMMAND } from "@/constants/home";
+import { CLIENT_EXAMPLE, FEATURES, HERO_TITLE, INSTALL_COMMAND } from "@/constants/home";
 import { STAGES } from "@/constants/lab";
+import { SITE_DESCRIPTION } from "@/constants/site";
 import { labRouteSource, runLab } from "@/lib/lab/run";
+import { pageMetadata } from "@/lib/metadata";
 import type { LabItem, LabResult } from "@/types/lab";
+
+export const metadata = pageMetadata({ description: SITE_DESCRIPTION, path: "/", type: "website" });
 
 function isJson(result: LabResult): boolean {
   return result.request.headers.some(([name, value]) => name === "content-type" && value.includes("json"));
@@ -30,7 +34,7 @@ export default async function Home() {
     <main id="main" className="mx-auto max-w-6xl px-4 sm:px-6">
       <section className="grid gap-8 py-16 md:grid-cols-[1.15fr_1fr] md:items-end md:gap-14 md:py-24">
         <h1 className="text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-          Every request checked before your code runs.
+          {HERO_TITLE}
         </h1>
         <div className="grid gap-6">
           <p className="text-lg leading-relaxed text-muted-foreground">

@@ -188,7 +188,7 @@ describe("errors", () => {
 
   it("returns validation issues with paths", async () => {
     const POST = mition()
-      .body(z.object({ user: z.object({ email: z.string().email() }) }))
+      .body(z.object({ user: z.object({ email: z.email() }) }))
       .handle(() => 1);
     const res = await POST(json("/", { user: { email: "nope" } }));
     expect(res.status).toBe(400);
@@ -278,7 +278,7 @@ describe("body parsing", () => {
 
 describe("security", () => {
   const echo = mition()
-    .body(z.record(z.unknown()))
+    .body(z.record(z.string(), z.unknown()))
     .handle(({ body }) => body);
 
   it("enforces the body limit from Content-Length", async () => {
@@ -331,8 +331,8 @@ describe("security", () => {
 
   it("strips prototype pollution keys from forms and queries", async () => {
     const POST = mition()
-      .query(z.record(z.unknown()))
-      .body(z.record(z.unknown()))
+      .query(z.record(z.string(), z.unknown()))
+      .body(z.record(z.string(), z.unknown()))
       .handle(({ query, body }) => ({ query, body }));
     const res = await POST(
       req("/?__proto__=1&ok=1", {
@@ -419,7 +419,7 @@ describe("security", () => {
 describe("frameworks", () => {
   it("reads Next.js params (a Promise in Next 15)", async () => {
     const GET = mition()
-      .params(z.object({ id: z.string().uuid() }))
+      .params(z.object({ id: z.uuid() }))
       .handle(({ params }) => params);
     const id = "3f0b7a5e-6c4d-4b8e-9c1a-2d3e4f5a6b7c";
     expect(await (await GET(req("/"), { params: Promise.resolve({ id }) })).json()).toEqual({ id });

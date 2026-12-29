@@ -1,5 +1,7 @@
 import type { Feature } from "@/types/home";
 
+export const HERO_TITLE = "Every request checked before your code runs.";
+
 export const INSTALL_COMMAND = "npm i mitionjs";
 
 export const CLIENT_EXAMPLE = `import { call } from "mitionjs/client";

@@ -85,24 +85,27 @@ export function RequestLab({ items, stages }: RequestLabProps) {
   // How many checks have run. The first render shows the finished state, so
   // the page reads correctly before (and without) JavaScript.
   const [checked, setChecked] = useState(stopIndex + 1);
-  const animateNext = useRef(false);
+  const timer = useRef<ReturnType<typeof setInterval>>(undefined);
 
-  useEffect(() => {
-    if (!animateNext.current) return;
-    animateNext.current = false;
+  useEffect(() => () => clearInterval(timer.current), []);
+
+  /** Sends the chosen request: the checks light up one by one, unless the reader prefers less motion. */
+  function send(option: LabItem) {
+    clearInterval(timer.current);
+    setSelectedId(option.id);
+    const lastIndex = stopIndexOf(option, stages);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setChecked(stopIndex + 1);
+      setChecked(lastIndex + 1);
       return;
     }
     setChecked(0);
     let count = 0;
-    const timer = setInterval(() => {
+    timer.current = setInterval(() => {
       count += 1;
       setChecked(count);
-      if (count > stopIndex) clearInterval(timer);
+      if (count > lastIndex) clearInterval(timer.current);
     }, STEP_MS);
-    return () => clearInterval(timer);
-  }, [selectedId, stopIndex]);
+  }
 
   if (!item) return null;
   const done = checked > stopIndex;
@@ -125,9 +128,7 @@ export function RequestLab({ items, stages }: RequestLabProps) {
               aria-checked={selected}
               variant={selected ? "default" : "outline"}
               onClick={() => {
-                if (selected) return;
-                animateNext.current = true;
-                setSelectedId(option.id);
+                if (!selected) send(option);
               }}
             >
               {option.label}

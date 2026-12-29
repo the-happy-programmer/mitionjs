@@ -1,4 +1,9 @@
-export const metadata = { title: "Security model" };
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/security",
+  "CSRF checks, body limits, prototype-pollution filtering and private server errors, all on by default. See what each one does and how to loosen it.",
+);
 
 # Security model
 

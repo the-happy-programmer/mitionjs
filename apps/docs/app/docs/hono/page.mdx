@@ -1,4 +1,9 @@
-export const metadata = { title: "Hono" };
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/hono",
+  "Pass mitionjs routes straight to Hono's route methods. Works wherever Hono runs: Cloudflare Workers, Bun, Deno and Node.",
+);
 
 # Hono
 

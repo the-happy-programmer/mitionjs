@@ -14,6 +14,8 @@ import { projectRules, reactRules } from "./rules.js";
  * @type {import("eslint").Linter.Config}
  * */
 export const nextJsConfig = [
+  // `next lint` skipped build output on its own; plain ESLint has to be told.
+  { ignores: [".next/**", "out/**", "next-env.d.ts"] },
   ...baseConfig,
   js.configs.recommended,
   eslintConfigPrettier,
@@ -46,6 +48,11 @@ export const nextJsConfig = [
       // React scope no longer necessary with new JSX transform.
       "react/react-in-jsx-scope": "off",
     },
+  },
+  {
+    // Config files run in Node, not the browser.
+    files: ["*.config.{js,mjs}"],
+    languageOptions: { globals: globals.node },
   },
   projectRules,
   reactRules,

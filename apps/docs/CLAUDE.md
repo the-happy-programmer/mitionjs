@@ -8,17 +8,24 @@ The site explains mitionjs and proves its claims. The home page's request lab ru
 
 ## Structure
 
-| Path                       | Contents                                                             |
-| -------------------------- | -------------------------------------------------------------------- |
-| `app/`                     | Routes only: layouts, pages and `globals.css` (MDX prose styles).    |
-| `app/docs/<slug>/page.mdx` | One docs page per folder. Each exports `metadata` with a `title`.    |
-| `components/`              | React components used only by the site.                              |
-| `lib/`                     | Server logic (the lab runner) and example code shown on the site.    |
-| `constants/`               | Site data split by domain: `site.ts`, `nav.ts`, `home.ts`, `lab.ts`. |
-| `types/`                   | Types split by domain.                                               |
-| `mdx-components.tsx`       | How Markdown elements render. Required by `@next/mdx`.               |
+| Path                       | Contents                                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `app/`                     | Routes only: layouts, pages and `globals.css` (MDX prose styles).                       |
+| `app/docs/<slug>/page.mdx` | One docs page per folder. Each exports `metadata` from `docMetadata`.                   |
+| `components/`              | React components used only by the site.                                                 |
+| `lib/`                     | Server logic (the lab runner) and example code shown on the site.                       |
+| `constants/`               | Site data split by domain: `site.ts`, `nav.ts`, `home.ts`, `lab.ts`, `og.ts`, `env.ts`. |
+| `types/`                   | Types split by domain.                                                                  |
+| `mdx-components.tsx`       | How Markdown elements render. Required by `@next/mdx`.                                  |
 
 Shared, reusable UI (shadcn components, code blocks, callouts, the theme switcher, the theme itself) belongs in `packages/ui`, not here.
+
+## SEO and link previews
+
+- Every page sets its metadata with `pageMetadata()` or `docMetadata()` from `lib/metadata.ts`: title, description, canonical URL and Open Graph tags. Next.js replaces a layout's `openGraph` rather than merging it, so don't set `openGraph` by hand.
+- The public origin comes from `siteUrl()` in `lib/site.ts`: `SITE_URL`, else Vercel's production domain, else localhost. Its environment variables are validated by `SITE_ENV_SCHEMA` in `constants/env.ts`; add any new one there and to `env` in `turbo.json`.
+- `app/sitemap.ts` lists the home page plus `NAV`. `app/robots.ts` and the root layout block indexing on Vercel preview builds.
+- `app/opengraph-image.tsx` renders the link preview at build time. Its colours mirror the theme in `constants/og.ts`, because generated images can't read CSS variables.
 
 ## Server and client components
 
@@ -29,8 +36,8 @@ Shared, reusable UI (shadcn components, code blocks, callouts, the theme switche
 
 ## Adding a docs page
 
-1. Create `app/docs/<slug>/page.mdx` starting with `export const metadata = { title: "…" };` and a single `# Heading`.
-2. Add it to `NAV` in `constants/nav.ts`. The sidebar and previous/next links both come from there.
+1. Create `app/docs/<slug>/page.mdx` starting with `export const metadata = docMetadata("/docs/<slug>", "…");` (imported from `@/lib/metadata`) and a single `# Heading`. The description is one or two sentences for search results and link previews; write a distinct one per page.
+2. Add it to `NAV` in `constants/nav.ts`. The sidebar, previous/next links, page title and sitemap all come from there, and the build fails if a page is missing from it.
 3. Make sure every code sample matches the current library API. If a sample can't be checked by building it, check it against the tests.
 
 ## Security

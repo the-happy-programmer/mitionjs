@@ -98,6 +98,7 @@ export async function runLab(): Promise<LabResult[]> {
 
 /** The example route's source, as a reader would write it in their own app. */
 export async function labRouteSource(): Promise<string> {
-  const source = await readFile(path.join(process.cwd(), LAB_ROUTE_FILE), "utf8");
+  // Only the static prerender reads this file, so the server bundle doesn't need the project traced into it.
+  const source = await readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), LAB_ROUTE_FILE), "utf8");
   return source.replace(LAB_DB_IMPORT.actual, LAB_DB_IMPORT.shown);
 }

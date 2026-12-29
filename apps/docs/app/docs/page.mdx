@@ -1,4 +1,9 @@
-export const metadata = { title: "Introduction" };
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs",
+  "mitionjs checks every request before your API route runs: it validates input against your schema, types your handler and filters what goes back out.",
+);
 
 # Introduction
 

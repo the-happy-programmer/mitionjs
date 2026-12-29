@@ -1,0 +1,43 @@
+# Publishes mitionjs to npm when a tag like v0.1.0 is pushed. It uses npm trusted
+# publishing (OIDC), so no npm token is stored in the repo or its secrets, and
+# every release carries a provenance statement linking it to this workflow run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit
+      - run: pnpm turbo run lint check-types test build
+      - run: pnpm --filter mitionjs size
+      - name: Check the tag matches the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: test "v$(node -p "require('./packages/mitionjs/package.json').version")" = "$TAG"
+      # pnpm pack swaps workspace: versions for real ones; npm publishes the tarball through OIDC.
+      - name: Publish
+        working-directory: packages/mitionjs
+        run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          npm publish "$RUNNER_TEMP"/mitionjs-*.tgz --provenance --access public

@@ -4,14 +4,27 @@ import "./globals.css";
 import { ThemeProvider } from "@repo/ui/components/theme-provider";
 import { cn } from "@repo/ui/lib/utils";
 import { SiteHeader } from "@/components/site-header";
-import { SITE_DESCRIPTION, SITE_TITLE } from "@/constants/site";
+import { SITE_DESCRIPTION, SITE_LOCALE, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE } from "@/constants/site";
+import { allowsIndexing, siteUrl } from "@/lib/site";
 
 const fontSans = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const fontMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
+// Defaults for pages without their own metadata (the 404 page). Pages set theirs with pageMetadata().
 export const metadata: Metadata = {
-  title: { default: SITE_TITLE, template: "%s | mitionjs" },
+  metadataBase: siteUrl(),
+  title: { default: SITE_TITLE, template: TITLE_TEMPLATE },
   description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: SITE_LOCALE,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image" },
+  ...(!allowsIndexing() && { robots: { index: false, follow: false } }),
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

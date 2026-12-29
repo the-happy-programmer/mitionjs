@@ -1,4 +1,9 @@
-export const metadata = { title: "Typed client" };
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/client",
+  "call() from mitionjs/client sends a request and returns the route's response, typed from the route itself, without shipping server code.",
+);
 
 # Typed client
 

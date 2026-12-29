@@ -1,4 +1,9 @@
-export const metadata = { title: "Errors" };
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/errors",
+  "Throw MitionError for responses with your own codes. Anything else becomes a generic 500, so internal details never reach clients.",
+);
 
 # Errors
 

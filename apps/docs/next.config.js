@@ -1,5 +1,4 @@
 import createMDX from "@next/mdx";
-import remarkGfm from "remark-gfm";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -41,7 +40,8 @@ const nextConfig = {
 };
 
 const withMDX = createMDX({
-  options: { remarkPlugins: [remarkGfm] },
+  // Turbopack passes loader options across processes, so plugins are named, not imported.
+  options: { remarkPlugins: ["remark-gfm"] },
 });
 
 export default withMDX(nextConfig);

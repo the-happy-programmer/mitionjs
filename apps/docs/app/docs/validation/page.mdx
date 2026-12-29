@@ -1,4 +1,9 @@
-export const metadata = { title: "Validation" };
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/validation",
+  "Validate params, query strings and bodies with Zod, Valibot or any Standard Schema library. Transforms and defaults carry through to the types.",
+);
 
 # Validation
 
@@ -6,7 +11,7 @@ Each part of a request has its own schema. Whatever a schema outputs is what you
 
 ```ts
 export const GET = api
-  .params(z.object({ teamId: z.string().uuid() }))
+  .params(z.object({ teamId: z.uuid() }))
   .query(
     z.object({
       q: z.string().max(100).optional(),
