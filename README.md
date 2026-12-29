@@ -1,5 +1,9 @@
 # mitionjs
 
+[![npm](https://img.shields.io/npm/v/mitionjs)](https://www.npmjs.com/package/mitionjs)
+[![CI](https://github.com/the-happy-programmer/mitionjs/actions/workflows/ci.yml/badge.svg)](https://github.com/the-happy-programmer/mitionjs/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
+
 Type-safe, secure-by-default API routes and form handling for **Next.js**, **Hono** and any Fetch API runtime (Bun, Deno, Cloudflare Workers, Node). Zero dependencies, about 3 KB gzipped.
 
 ```bash
@@ -263,37 +267,14 @@ export const api = mition({
 
 See the [security model](./packages/mitionjs/README.md#security-model) for what each default protects against.
 
-## Repository
+## Contributing
 
-| Path                                                   | What it is                                                        |
-| ------------------------------------------------------ | ----------------------------------------------------------------- |
-| `packages/mitionjs`                                    | The published npm package.                                        |
-| `apps/docs`                                            | The documentation website (Next.js), which also uses the package. |
-| `packages/ui`                                          | shadcn theme and shared React components for the website.         |
-| `packages/eslint-config`, `packages/typescript-config` | Shared tooling config.                                            |
-
-## Development
-
-```bash
-pnpm install
-pnpm build         # build everything
-pnpm test          # run the package tests
-pnpm dev           # run the docs site (rebuilds the package first)
-```
-
-A change is ready when `pnpm lint check-types test build` passes from the root. CI runs the same checks, plus `pnpm audit`, `pnpm format:check` and the package size budget.
-
-## Releasing
-
-1. Bump `version` in `packages/mitionjs/package.json` and merge to `main`.
-2. Push a tag that matches it, e.g. `v0.1.0`. The [release workflow](.github/workflows/release.yml) runs every check again and publishes to npm with provenance through npm trusted publishing, so no npm token is stored anywhere.
-
-Before the first release, configure a trusted publisher for `mitionjs` on npmjs.com (repository `the-happy-programmer/mitionjs`, workflow `release.yml`, environment `npm`).
+Issues and pull requests are welcome. [CONTRIBUTING.md](./CONTRIBUTING.md) explains how to set up the repo, which checks a change must pass and how releases work. mitionjs is still on `0.x`, so the API can change between minor versions until 1.0.
 
 ## Security
 
-See [SECURITY.md](./SECURITY.md) to report a vulnerability.
+Please don't report vulnerabilities in public issues. Follow [SECURITY.md](./SECURITY.md) to report one privately.
 
 ## License
 
-MIT
+[MIT](./LICENSE)

@@ -146,6 +146,10 @@ Error bodies look like `{ "error": { "code", "message", "details"? } }`. 4xx err
 
 Requests with neither `Origin` nor `Sec-Fetch-Site` (servers, CLIs, webhooks) pass the CSRF check, because they cannot carry a victim's browser cookies. CORS and rate limiting depend on your deployment, so write them as a `.use()` middleware.
 
+## Contributing
+
+mitionjs is open source. Issues and pull requests are welcome on [GitHub](https://github.com/the-happy-programmer/mitionjs); see the [contributing guide](https://github.com/the-happy-programmer/mitionjs/blob/main/CONTRIBUTING.md). Report vulnerabilities privately, as described in the [security policy](https://github.com/the-happy-programmer/mitionjs/blob/main/SECURITY.md).
+
 ## License
 
 MIT
