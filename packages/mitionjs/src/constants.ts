@@ -1,4 +1,4 @@
-import type { BodyKind, Limits } from "./types.js";
+import type { BodyKind, InputSource, Limits } from "./types.js";
 
 export const DEFAULT_LIMITS: Readonly<Limits> = { bodySize: 1024 * 1024, depth: 32, keys: 1000 };
 
@@ -24,6 +24,13 @@ export const FORBIDDEN_KEYS: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "prototype",
 ]);
 
+/**
+ * `digest` values of the errors Next.js throws for control flow: `redirect()`,
+ * `notFound()`, `forbidden()`, `unauthorized()` and dynamic-rendering bailouts.
+ * Next.js must receive these unchanged (the list its `unstable_rethrow` uses).
+ */
+export const NEXT_CONTROL_DIGEST = /^(?:NEXT_|DYNAMIC_SERVER_USAGE|BAILOUT_TO_CLIENT|HANGING_PROMISE)/;
+
 /** Methods that must not change state, so CSRF checks skip them. */
 export const SAFE_METHODS: ReadonlySet<string> = /* @__PURE__ */ new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -40,17 +47,28 @@ export const MULTIPART_MEDIA_TYPE = "multipart/form-data";
 export const STATUS_CODES: Readonly<Record<number, string>> = {
   400: "BAD_REQUEST",
   401: "UNAUTHORIZED",
+  402: "PAYMENT_REQUIRED",
   403: "FORBIDDEN",
   404: "NOT_FOUND",
   405: "METHOD_NOT_ALLOWED",
   409: "CONFLICT",
+  410: "GONE",
   413: "PAYLOAD_TOO_LARGE",
   415: "UNSUPPORTED_MEDIA_TYPE",
   422: "UNPROCESSABLE_CONTENT",
   429: "TOO_MANY_REQUESTS",
   500: "INTERNAL_SERVER_ERROR",
+  501: "NOT_IMPLEMENTED",
+  502: "BAD_GATEWAY",
   503: "SERVICE_UNAVAILABLE",
+  504: "GATEWAY_TIMEOUT",
 };
+
+/** Request inputs, in the order they are read and validated. */
+export const INPUT_SOURCES: readonly InputSource[] = ["query", "params", "body"];
+
+/** Statuses whose responses must not have a body. */
+export const NULL_BODY_STATUSES: readonly number[] = [204, 205, 304];
 
 /** Codes mitionjs sends that aren't the default for their status. Codes you throw can be anything. */
 export const ERROR_CODES = {
@@ -66,3 +84,6 @@ export const ERROR_CODES = {
 
 /** Used by the client when an error response has no mitionjs body. Kept separate so the client bundle stays small. */
 export const HTTP_ERROR_CODE = "HTTP_ERROR";
+
+/** Used by the client when a successful response isn't JSON, such as an HTML login page. */
+export const INVALID_RESPONSE_CODE = "INVALID_RESPONSE";

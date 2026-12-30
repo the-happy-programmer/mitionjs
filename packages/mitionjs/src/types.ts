@@ -36,21 +36,51 @@ export type Simplify<T> = { [K in keyof T]: T[K] } & {};
 export type AnySchema = StandardSchemaV1;
 export type EmptyObject = Record<never, never>;
 export type OrUndefined<T> = [T] extends [never] ? undefined : T;
+/**
+ * What a handler without an output schema sends: the data it returns, plus
+ * `undefined` (a 204) when it can return nothing. Responses aren't typed.
+ */
+export type HandlerOutput<R> = OrUndefined<
+  Exclude<R, Response | void> | ([Extract<R, void | undefined>] extends [never] ? never : undefined)
+>;
 export type SchemaOut<S> = S extends AnySchema ? InferSchemaOutput<S> : undefined;
 export type SchemaIn<S> = S extends AnySchema ? InferSchemaInput<S> : undefined;
 
 /** What a middleware return value adds to `ctx`: objects only, not Responses or nothing. */
 type ContextAddition<R> = Exclude<R, Response | void | undefined>;
 
+/**
+ * An addition that only happens on some requests: keys `ctx` already has may
+ * keep their old value, and new keys may be missing.
+ */
+type MaybeAddition<TCtx, A> = {
+  [K in keyof A & keyof TCtx]: A[K] | TCtx[K];
+} & { [K in Exclude<keyof A, keyof TCtx>]?: A[K] };
+
+/** Adds one object a middleware may return to `ctx`, distributing over unions of objects. */
+type Merge<TCtx, A, Always extends boolean> = A extends unknown
+  ? Simplify<Omit<TCtx, keyof A> & (Always extends true ? A : MaybeAddition<TCtx, A>)>
+  : never;
+
+/**
+ * The `ctx` after a middleware returning `R`. When `R` can be nothing
+ * (`void` or `undefined`), what it adds is optional, because the request goes
+ * on without it.
+ */
 export type MergeCtx<TCtx, R> = [ContextAddition<R>] extends [never]
   ? TCtx
-  : Simplify<Omit<TCtx, keyof ContextAddition<R>> & ContextAddition<R>>;
+  : Merge<TCtx, ContextAddition<R>, [Extract<R, void | undefined>] extends [never] ? true : false>;
 
 /* ------------------------------------------------------------------------ */
 /* Errors                                                                    */
 /* ------------------------------------------------------------------------ */
 
+/** The parts of a request that schemas validate. */
+export type InputSource = "query" | "params" | "body";
+
 export interface ValidationIssue {
+  /** Which input the issue is in. Absent on output issues. */
+  source?: InputSource;
   path: (string | number)[];
   message: string;
 }
@@ -77,6 +107,11 @@ export interface ErrorBody {
 /* ------------------------------------------------------------------------ */
 /* Parsing and security                                                      */
 /* ------------------------------------------------------------------------ */
+
+/** Where a body that was already read can be fetched again: Hono's request, which caches it. */
+export interface BodyCache {
+  arrayBuffer?: () => Promise<ArrayBuffer>;
+}
 
 export type BodyKind = "json" | "form" | "multipart";
 
@@ -141,7 +176,7 @@ export interface HandlerArgs<TCtx, TMeta, TQuery, TParams, TBody> extends Middle
 
 /** The part of a Hono `Context` that mitionjs uses, so Hono is not a dependency. */
 export interface HonoLikeContext {
-  req: { raw: Request; param: () => unknown };
+  req: { raw: Request; param: () => unknown; arrayBuffer?: () => Promise<ArrayBuffer> };
 }
 
 export interface RouteTypes {
@@ -230,24 +265,45 @@ export type Jsonify<T> = T extends { toJSON(): infer J }
 export type InferInput<R extends Route> =
   RouteTypesOf<R> extends RouteTypes ? Pick<RouteTypesOf<R>, "query" | "params" | "body"> : never;
 
+/** A response body as the client receives it: JSON, or `undefined` for a 204. */
+type ResponseData<T> = T extends undefined ? undefined : Jsonify<T>;
+
 /** The JSON a route responds with, as the client receives it. */
-export type InferOutput<R extends Route> = Jsonify<RouteTypesOf<R>["output"]>;
+export type InferOutput<R extends Route> = ResponseData<RouteTypesOf<R>["output"]>;
+
+export type HttpMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
 
 /** An option that is required unless its type allows `undefined`. */
 type Field<K extends string, V> = undefined extends V ? { [P in K]?: V } : { [P in K]: V };
 
-export type CallOptions<R extends Route> = Field<"query", RouteTypesOf<R>["query"]> &
-  Field<"body", RouteTypesOf<R>["body"]> & {
-    /** Defaults to POST when there is a body and GET otherwise. */
-    method?: string;
+/** A value a URL search param can carry. */
+type QueryValue = string | number | boolean | bigint | Date;
+
+/**
+ * A route's query as the client may send it. Fields a coercing schema types
+ * as `unknown` (such as `z.coerce.number()`) accept only values a URL can carry.
+ */
+type QueryOption<Q> = Q extends object
+  ? { [K in keyof Q]: unknown extends Q[K] ? QueryValue | readonly QueryValue[] : Q[K] }
+  : Q;
+
+/** A route's body as the client may send it: typed data, or a form built by hand. */
+type BodyOption<B> = [B] extends [undefined] ? B : B | FormData | URLSearchParams;
+
+export type CallOptions<R extends Route> = Field<"query", QueryOption<RouteTypesOf<R>["query"]>> &
+  Field<"body", BodyOption<RouteTypesOf<R>["body"]>> & {
+    /**
+     * The HTTP method. Required: a route doesn't know which method it is
+     * exported as, so it can't be inferred or safely guessed.
+     */
+    method: HttpMethod;
     headers?: HeadersInit;
     signal?: AbortSignal;
-    /** Other fetch options, such as `credentials` or Next.js `next: { revalidate }`. */
-    init?: RequestInit;
+    /**
+     * Other fetch options, such as `credentials` or Next.js `next: { revalidate }`.
+     * The method, headers, body and signal have their own options.
+     */
+    init?: Omit<RequestInit, "method" | "headers" | "body" | "signal">;
     /** A custom fetch, for tests or server-side calls. */
     fetch?: typeof fetch;
   };
-
-/** `call()`'s rest parameter: optional when every option is optional. */
-export type CallArgs<R extends Route> =
-  EmptyObject extends CallOptions<R> ? [options?: CallOptions<R>] : [options: CallOptions<R>];

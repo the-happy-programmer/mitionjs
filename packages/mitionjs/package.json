@@ -1,6 +1,6 @@
 {
   "name": "mitionjs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Type-safe, secure-by-default API routes and form handling for Next.js, Hono and any Fetch API runtime. Zero dependencies.",
   "license": "MIT",
   "homepage": "https://github.com/the-happy-programmer/mitionjs/tree/main/packages/mitionjs#readme",

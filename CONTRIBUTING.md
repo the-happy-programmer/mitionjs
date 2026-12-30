@@ -7,7 +7,7 @@ Thanks for helping. Bug reports, docs fixes and pull requests are all welcome.
 ## Before you start
 
 - **Bugs:** open an issue with the mitionjs version, your runtime (Node, Bun, Deno, Workers, Edge) and the smallest request or code that shows the problem.
-- **Features and API changes:** open an issue first so we can agree on the design. mitionjs has a strict size budget (3.5 KB for the server entry, 1 KB for the client, gzipped) and no runtime dependencies, so some good ideas fit better as a middleware in your own code.
+- **Features and API changes:** open an issue first so we can agree on the design. mitionjs has a strict size budget (4 KB for the server entry, 1 KB for the client, gzipped) and no runtime dependencies, so some good ideas fit better as a middleware in your own code.
 - **Small fixes** (typos, docs, an obvious bug): send a pull request straight away.
 
 ## Setting up
@@ -55,6 +55,9 @@ pnpm dev          # the docs site (builds the package first)
 1. Bump `version` in `packages/mitionjs/package.json` and merge to `main`.
 2. Push a tag that matches it, e.g. `v0.1.0`. The [release workflow](.github/workflows/release.yml) runs every check again and stages the version on npm with provenance through npm trusted publishing, so no npm token is stored anywhere.
 3. Approve the staged version with 2FA on npmjs.com (your account's **Staged Packages** page) or with `npm stage list` and `npm stage approve <stage-id>`. Until then it isn't installable.
+4. Check the live version has provenance: `npm view mitionjs@<version> dist.attestations` must print a provenance URL, and the npm page shows "Built and signed on GitHub Actions". If it doesn't, deprecate the version and release again through the workflow.
+
+Never run `npm publish` or `pnpm publish` from your own machine. Provenance can only be created by the workflow, so a release published by hand has none (this is what happened to `0.1.0`).
 
 The trusted publisher for `mitionjs` on npmjs.com (repository `the-happy-programmer/mitionjs`, workflow `release.yml`, environment `npm`) is allowed to stage only, not to publish directly. Keep it that way.
 

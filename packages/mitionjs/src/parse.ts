@@ -6,10 +6,11 @@ import {
   MULTIPART_MEDIA_TYPE,
 } from "./constants.js";
 import { MitionError } from "./errors.js";
-import type { BodyKind, Limits } from "./types.js";
+import type { BodyCache, BodyKind, Limits } from "./types.js";
 
 const tooLarge = () => new MitionError(413, undefined, "Request body is too large");
-const tooComplex = () => new MitionError(400, ERROR_CODES.tooComplex, "Request body is too complex");
+const tooComplex = (part: string) =>
+  new MitionError(400, ERROR_CODES.tooComplex, `Request ${part} is too complex`);
 const unsupported = (message: string) => new MitionError(415, undefined, message);
 
 function concat(chunks: Uint8Array[], size: number): Uint8Array {
@@ -22,16 +23,32 @@ function concat(chunks: Uint8Array[], size: number): Uint8Array {
   return bytes;
 }
 
+/** A body Hono's middleware already read, from Hono's cache. It is already in memory, so only its size is checked. */
+async function readCached(cache: BodyCache | undefined, limit: number): Promise<Uint8Array> {
+  if (!cache?.arrayBuffer) {
+    throw new TypeError("Body already read: read request.clone() in middleware");
+  }
+  const bytes = new Uint8Array(await cache.arrayBuffer());
+  if (bytes.byteLength > limit) throw tooLarge();
+  return bytes;
+}
+
 /** Reads the body as bytes, stopping as soon as the limit is passed, whatever Content-Length claims. */
-async function readBytes(request: Request, limit: number): Promise<Uint8Array> {
+async function readBytes(request: Request, limit: number, cache: BodyCache | undefined): Promise<Uint8Array> {
   const declared = request.headers.get("content-length");
   if (declared !== null && Number(declared) > limit) throw tooLarge();
+  if (request.bodyUsed) return readCached(cache, limit);
   if (!request.body) return new Uint8Array(0);
 
   const reader = request.body.getReader();
+  // A body that stops partway (a client disconnecting) is the request's fault, not the server's.
+  const next = () =>
+    reader.read().catch((cause: unknown) => {
+      throw new MitionError(400, undefined, "Request body could not be read", { cause });
+    });
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+  for (let read = await next(); !read.done; read = await next()) {
     size += read.value.byteLength;
     if (size > limit) {
       // Cancelling can fail if the stream already errored; the request is refused either way.
@@ -50,14 +67,14 @@ function sanitizeJson(root: unknown, limits: Limits): unknown {
   for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
     const [value, depth] = item;
     if (value === null || typeof value !== "object") continue;
-    if (depth > limits.depth) throw tooComplex();
+    if (depth > limits.depth) throw tooComplex("body");
     if (Array.isArray(value)) {
       for (const child of value) stack.push([child, depth + 1]);
       continue;
     }
     const record = value as Record<string, unknown>;
     for (const key of Object.keys(record)) {
-      if (++keys > limits.keys) throw tooComplex();
+      if (++keys > limits.keys) throw tooComplex("body");
       if (FORBIDDEN_KEYS.has(key)) delete record[key];
       else stack.push([record[key], depth + 1]);
     }
@@ -69,11 +86,15 @@ function sanitizeJson(root: unknown, limits: Limits): unknown {
  * Turns form fields or query params into a null-prototype object.
  * A key sent more than once becomes an array, in the order sent.
  */
-export function entriesToObject<V>(entries: Iterable<[string, V]>, limits: Limits): Record<string, V | V[]> {
+export function entriesToObject<V>(
+  entries: Iterable<[string, V]>,
+  limits: Limits,
+  part: string,
+): Record<string, V | V[]> {
   const out: Record<string, V | V[]> = Object.create(null);
   let count = 0;
   for (const [key, value] of entries) {
-    if (++count > limits.keys) throw tooComplex();
+    if (++count > limits.keys) throw tooComplex(part);
     if (FORBIDDEN_KEYS.has(key)) continue;
     const existing = out[key];
     if (existing === undefined) out[key] = value;
@@ -85,7 +106,7 @@ export function entriesToObject<V>(entries: Iterable<[string, V]>, limits: Limit
 
 /** Parses the URL's search params under the key limit. */
 export function parseQuery(request: Request, limits: Limits): Record<string, string | string[]> {
-  return entriesToObject(new URL(request.url).searchParams, limits);
+  return entriesToObject(new URL(request.url).searchParams, limits, "query");
 }
 
 function bodyKindOf(contentType: string): BodyKind | undefined {
@@ -116,7 +137,13 @@ async function parseMultipart(bytes: Uint8Array, contentType: string, limits: Li
     throw new MitionError(400, ERROR_CODES.invalidForm, "Request body is not valid form data");
   }
   // FormData is iterable at runtime everywhere, but older DOM typings don't say so.
-  return entriesToObject(form as unknown as Iterable<[string, FormDataEntryValue]>, limits);
+  const entries = [...(form as unknown as Iterable<[string, FormDataEntryValue]>)];
+  // Browsers send an empty file input as a nameless, empty file: treat it as missing.
+  return entriesToObject(
+    entries.filter(([, value]) => typeof value === "string" || value.name !== "" || value.size > 0),
+    limits,
+    "body",
+  );
 }
 
 /**
@@ -127,10 +154,11 @@ export async function parseBody(
   request: Request,
   limits: Limits,
   accept: readonly BodyKind[],
+  cache?: BodyCache,
 ): Promise<unknown> {
   const contentType = request.headers.get("content-type");
   if (contentType === null) {
-    const bytes = await readBytes(request, limits.bodySize);
+    const bytes = await readBytes(request, limits.bodySize, cache);
     if (bytes.byteLength === 0) return undefined;
     throw unsupported("Missing Content-Type header");
   }
@@ -138,10 +166,12 @@ export async function parseBody(
   const kind = bodyKindOf(contentType);
   if (kind === undefined || !accept.includes(kind)) throw unsupported("Unsupported Content-Type");
 
-  const bytes = await readBytes(request, limits.bodySize);
+  const bytes = await readBytes(request, limits.bodySize, cache);
   if (bytes.byteLength === 0) return undefined;
 
   if (kind === "json") return parseJson(bytes, limits);
-  if (kind === "form") return entriesToObject(new URLSearchParams(new TextDecoder().decode(bytes)), limits);
+  if (kind === "form") {
+    return entriesToObject(new URLSearchParams(new TextDecoder().decode(bytes)), limits, "body");
+  }
   return parseMultipart(bytes, contentType, limits);
 }

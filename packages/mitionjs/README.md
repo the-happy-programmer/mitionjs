@@ -2,7 +2,7 @@
 
 Type-safe, secure-by-default API routes and form handling for **Next.js**, **Hono** and any Fetch API runtime (Bun, Deno, Cloudflare Workers, Node).
 
-- **Zero dependencies**, ~3 KB gzipped (client: under 1 KB).
+- **Zero dependencies**, under 4 KB gzipped (client: under 1 KB).
 - **Bring your own validator**: Zod, Valibot, ArkType or anything implementing [Standard Schema](https://standardschema.dev).
 - **Write middleware once**: build a base with your auth, headers and error handling, then reuse it for every route.
 - **Typed end to end**: handler input comes from your schemas, and `call()` on the client knows each route's input and JSON output.
@@ -69,15 +69,17 @@ app.get("/users/:id", GET); // the same route object works directly
 import { call } from "mitionjs/client";
 import type { GET } from "@/app/api/users/[id]/route"; // type-only: no server code is bundled
 
-const user = await call<typeof GET>("/api/users/42");
+const user = await call<typeof GET>("/api/users/42", { method: "GET" });
 //    ^? { id: string; name: string }
 ```
 
 On an error status `call` throws a `MitionClientError` with `status`, `code`, `message` and `details`.
 
+A `body` holding a `File` or `Blob` is sent as multipart form data, so typed upload routes take the file directly.
+
 ## Forms
 
-`.body()` accepts `application/json`, `application/x-www-form-urlencoded` and `multipart/form-data`, so a plain HTML form can post straight to a route. A field sent more than once becomes an array, and files arrive as `File`. Form values are strings, so use coercing schemas (`z.coerce.number()`) where needed.
+`.body()` accepts `application/json`, `application/x-www-form-urlencoded` and `multipart/form-data`, so a plain HTML form can post straight to a route. A field sent more than once becomes an array, and files arrive as `File`. Form values are strings, so use `z.coerce.number()` for numbers and `z.stringbool().default(false)` for checkboxes. A file input left empty arrives as a missing field.
 
 ```ts
 export const POST = api
@@ -105,19 +107,21 @@ Pass a type to describe route metadata: `mition<{ auth?: "admin" }>()`.
 
 Every method returns a new builder, so shared bases are never changed by the routes built from them.
 
-| Method             | Description                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `.use(fn)`         | Middleware: return an object to extend `ctx`, return a `Response` to answer early, or throw a `MitionError`. |
-| `.meta(obj)`       | Metadata middleware can read through `meta`.                                                                 |
-| `.headers(init)`   | Headers for this route's responses.                                                                          |
-| `.limits(partial)` | Request limits for this route.                                                                               |
-| `.query(schema)`   | Validates URL search params.                                                                                 |
-| `.params(schema)`  | Validates path params (Next.js `context.params` or Hono `c.req.param()`).                                    |
-| `.body(schema)`    | Parses and validates the body.                                                                               |
-| `.output(schema)`  | Validates and filters what the handler returns. If it fails, the client gets a 500.                          |
-| `.handle(fn)`      | Finishes the route. Return data for JSON (204 if none), or return a `Response`.                              |
+| Method             | Description                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `.use(fn)`         | Middleware: return an object to extend `ctx`, return a `Response` to answer early, or throw a `MitionError`.             |
+| `.meta(obj)`       | Metadata middleware can read through `meta`.                                                                             |
+| `.headers(init)`   | Headers for this route's responses.                                                                                      |
+| `.limits(partial)` | Request limits for this route.                                                                                           |
+| `.query(schema)`   | Validates URL search params.                                                                                             |
+| `.params(schema)`  | Validates path params (Next.js `context.params` or Hono `c.req.param()`).                                                |
+| `.body(schema)`    | Parses and validates the body.                                                                                           |
+| `.output(schema)`  | Validates and filters what the handler returns. If it fails, the client gets a 500. A returned `Response` isn't checked. |
+| `.handle(fn)`      | Finishes the route. Return data for JSON (204 if none), or return a `Response`.                                          |
 
-Handlers and middleware receive `{ request, ctx, meta, res }`, and handlers also receive `{ query, params, body }`. Set `res.status` or `res.headers` (for example `res.headers.append("set-cookie", ...)`) to shape the response.
+Handlers and middleware receive `{ request, ctx, meta, res }`, and handlers also receive `{ query, params, body }`. Set `res.status` or `res.headers` (for example `res.headers.append("set-cookie", ...)`) to shape the response. With `res.status` set to 204, 205 or 304, no body is sent.
+
+Middleware must return a plain object (wrap a class instance: `{ session }`) and must not read the request body: read `request.clone()` instead. Each request gets its own copy of `meta`.
 
 ### Errors
 
@@ -129,7 +133,9 @@ throw new MitionError(404, "USER_NOT_FOUND", "No user with that id", {
 });
 ```
 
-Error bodies look like `{ "error": { "code", "message", "details"? } }`. 4xx errors are sent as written. 5xx errors and anything that isn't a `MitionError` only reveal their code, unless you pass `expose: true`. Validation failures are `400 VALIDATION_ERROR`, with `details.issues` as `[{ path, message }]`.
+Error bodies look like `{ "error": { "code", "message", "details"? } }`. 4xx errors are sent as written. 5xx errors and anything that isn't a `MitionError` only reveal their code, unless you pass `expose: true`. Validation failures are `400 VALIDATION_ERROR`, with every invalid input reported together: `details.issues` is `[{ source, path, message }]`, and `details.source` is the first invalid input.
+
+A thrown `Response` is sent like a returned one. Next.js `redirect()` and `notFound()`, and Hono's `HTTPException`, are passed on to the framework to handle.
 
 ## Security model
 

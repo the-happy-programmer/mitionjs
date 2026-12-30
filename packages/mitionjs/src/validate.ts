@@ -1,6 +1,6 @@
 import { ERROR_CODES } from "./constants.js";
 import { MitionError } from "./errors.js";
-import type { AnySchema, StandardIssue, StandardResult, ValidationIssue } from "./types.js";
+import type { AnySchema, InputSource, StandardIssue, StandardResult, ValidationIssue } from "./types.js";
 
 function toIssue(issue: StandardIssue): ValidationIssue {
   return {
@@ -16,15 +16,24 @@ function run(schema: AnySchema, value: unknown): Promise<StandardResult<unknown>
   return schema["~standard"].validate(value);
 }
 
-/** Validates request input. Failures become a 400 that lists every issue. */
-export async function validateInput(schema: AnySchema, value: unknown, source: string): Promise<unknown> {
+/**
+ * Validates one request input. Issues are tagged with their source and
+ * returned, not thrown, so every invalid input can be reported at once.
+ */
+export async function validateInput(
+  schema: AnySchema,
+  value: unknown,
+  source: InputSource,
+): Promise<{ value: unknown; issues?: undefined } | { issues: ValidationIssue[] }> {
   const result = await run(schema, value);
-  if (result.issues) {
-    throw new MitionError(400, ERROR_CODES.validation, `Invalid ${source}`, {
-      details: { source, issues: result.issues.map(toIssue) },
-    });
-  }
-  return result.value;
+  return result.issues ? { issues: result.issues.map((issue) => ({ source, ...toIssue(issue) })) } : result;
+}
+
+/** The 400 for invalid input. `details.source` is the first invalid input; each issue names its own. */
+export function invalidInput(sources: InputSource[], issues: ValidationIssue[]): MitionError {
+  return new MitionError(400, ERROR_CODES.validation, `Invalid ${sources.join(" and ")}`, {
+    details: { source: sources[0], issues },
+  });
 }
 
 /**

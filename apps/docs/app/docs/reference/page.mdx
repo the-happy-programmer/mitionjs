@@ -54,7 +54,7 @@ Each method returns a new builder and leaves the one it was called on unchanged.
 | `params`  | Output of the params schema            | `undefined` when there is no schema. |
 | `body`    | Output of the body schema              | `undefined` when there is no schema. |
 
-Return data to send it as JSON with status `res.status` (200 by default), or `204` when there's nothing to send. Return a `Response` to send it as it is, with the configured headers added.
+Return data to send it as JSON with status `res.status` (200 by default), or `204` when there's nothing to send. If you set `res.status` to `204`, `205` or `304`, no body is sent. Return a `Response` to send it as it is, with the configured headers added.
 
 ## MitionError
 

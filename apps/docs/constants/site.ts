@@ -1,7 +1,7 @@
 export const SITE_NAME = "mitionjs";
 export const SITE_TITLE = "mitionjs: type-safe, secure API routes";
 export const SITE_DESCRIPTION =
-  "Typed input, typed output and secure defaults for Next.js and Hono API routes and forms. Zero dependencies, about 3 KB.";
+  "Typed input, typed output and secure defaults for Next.js and Hono API routes and forms. Zero dependencies, under 4 KB.";
 /** How page titles are shown: "Hono | mitionjs". */
 export const TITLE_TEMPLATE = `%s | ${SITE_NAME}`;
 export const SITE_LOCALE = "en_US";

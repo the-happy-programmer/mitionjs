@@ -54,7 +54,11 @@ const User = z.object({ id: z.string(), name: z.string() });
 export const GET = api
   .params(z.object({ id: z.string() }))
   .output(User)
-  .handle(({ params }) => db.users.find(params.id));
+  .handle(async ({ params }) => {
+    const user = await db.users.find(params.id);
+    if (!user) throw new MitionError(404, "USER_NOT_FOUND", "No user with that id");
+    return user;
+  });
 
 export const PATCH = authed
   .params(z.object({ id: z.string() }))
@@ -76,7 +80,7 @@ Validation tells you the input is well formed, not that this user may act on it.
 import { call } from "mitionjs/client";
 import type { GET } from "@/app/api/users/[id]/route";
 
-const user = await call<typeof GET>("/api/users/42");
+const user = await call<typeof GET>("/api/users/42", { method: "GET" });
 // user: { id: string; name: string }
 ```
 

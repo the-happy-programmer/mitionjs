@@ -13,7 +13,7 @@ export const metadata = docMetadata(
 import { call } from "mitionjs/client";
 import type { GET, PATCH } from "@/app/api/users/[id]/route";
 
-const user = await call<typeof GET>("/api/users/42");
+const user = await call<typeof GET>("/api/users/42", { method: "GET" });
 
 const updated = await call<typeof PATCH>("/api/users/42", {
   method: "PATCH",
@@ -28,6 +28,8 @@ Always import routes with `import type`. Type imports are removed at build time,
 - **`query` and `body`** match the route's input schemas. They are required when the schema requires them.
 - **The result** matches the route's output schema, or what the handler returns if there isn't one.
 - **JSON conversion is applied to the types.** A `Date` returned by the handler is a `string` in the result, because that's what arrives over the network.
+- **A result can be `undefined`** when the handler can return nothing, because the route then answers `204`.
+- **Query fields** accept strings, numbers, booleans and dates. A field typed by a coercing schema such as `z.coerce.number()` still refuses objects, which a URL can't carry.
 
 You can also use the types without `call()`:
 
@@ -40,19 +42,33 @@ type UpdateInput = InferInput<typeof PATCH>["body"];
 
 ## Options
 
-| Option    | Description                                                                     |
-| --------- | ------------------------------------------------------------------------------- |
-| `query`   | Search params. Arrays are sent as repeated keys.                                |
-| `body`    | Sent as JSON. `FormData`, `URLSearchParams` and `Blob` are sent as they are.    |
-| `method`  | Defaults to `POST` when there is a body and `GET` otherwise.                    |
-| `headers` | Extra request headers.                                                          |
-| `signal`  | An `AbortSignal` to cancel the request.                                         |
-| `init`    | Other `fetch` options, such as `credentials` or Next.js `next: { revalidate }`. |
-| `fetch`   | A custom `fetch`, for tests or server-side calls.                               |
+| Option    | Description                                                                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`   | Search params. Arrays are sent as repeated keys and dates as ISO text.                                                                          |
+| `body`    | Sent as JSON, or as multipart form data when it holds files. `FormData`, `URLSearchParams` and `Blob` are sent as they are.                     |
+| `method`  | Required. The HTTP method, such as `GET` or `DELETE`. A route doesn't know which method it is exported as, so `call()` can't infer it.          |
+| `headers` | Extra request headers.                                                                                                                          |
+| `signal`  | An `AbortSignal` to cancel the request.                                                                                                         |
+| `init`    | Other `fetch` options, such as `credentials` or Next.js `next: { revalidate }`. Use the options above for the method, headers, body and signal. |
+| `fetch`   | A custom `fetch`, for tests or server-side calls.                                                                                               |
+
+## Uploading files
+
+When `body` holds a `File` or `Blob`, `call()` sends it as multipart form data, so a typed upload route takes the file directly:
+
+```ts
+import type { POST } from "@/app/api/photos/route";
+
+const input = document.querySelector<HTMLInputElement>("#photo");
+const photo = input?.files?.[0];
+if (photo) await call<typeof POST>("/api/photos", { method: "POST", body: { caption: "Beach", photo } });
+```
+
+Each field becomes a form field: arrays are sent as repeated fields and dates as ISO text. Numbers and booleans arrive as text, so the route's schema should convert them (see [Forms](/docs/forms)). Nested objects can't be sent as form fields, so `call()` throws a `TypeError` for them. You can also pass a `FormData` you built yourself.
 
 ## Errors
 
-When the response status isn't 2xx, `call()` throws a `MitionClientError` with the server's error fields:
+When the response status isn't 2xx, `call()` throws a `MitionClientError` with the server's error fields. It also throws one, with the code `INVALID_RESPONSE`, when a successful response isn't JSON, for example a login page served by a proxy:
 
 ```ts
 import { call, MitionClientError } from "mitionjs/client";

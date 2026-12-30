@@ -37,6 +37,20 @@ export const GET = api.params(z.object({ id: z.uuid() })).handle(({ params }) =>
 
 A request whose `id` isn't a UUID gets a `400` before your handler runs.
 
+## Redirects and not found
+
+`redirect()`, `notFound()` and the other functions from `next/navigation` work in handlers and middleware. mitionjs passes them on to Next.js, which sends the redirect or the 404 as it would in any route handler:
+
+```ts
+import { redirect } from "next/navigation";
+
+export const GET = api.params(z.object({ id: z.string() })).handle(async ({ params }) => {
+  const post = await db.posts.find(params.id);
+  if (post?.movedTo) redirect(`/api/posts/${post.movedTo}`);
+  return post;
+});
+```
+
 ## Cookies and sessions
 
 Read cookies from the request in middleware, and set them through `res.headers`:

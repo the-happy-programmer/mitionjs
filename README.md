@@ -4,7 +4,7 @@
 [![CI](https://github.com/the-happy-programmer/mitionjs/actions/workflows/ci.yml/badge.svg)](https://github.com/the-happy-programmer/mitionjs/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
-Type-safe, secure-by-default API routes and form handling for **Next.js**, **Hono** and any Fetch API runtime (Bun, Deno, Cloudflare Workers, Node). Zero dependencies, about 3 KB gzipped.
+Type-safe, secure-by-default API routes and form handling for **Next.js**, **Hono** and any Fetch API runtime (Bun, Deno, Cloudflare Workers, Node). Zero dependencies, under 4 KB gzipped.
 
 ```bash
 npm i mitionjs
@@ -124,14 +124,14 @@ Import the route as a type only. No server code reaches the browser, and the cli
 import { call, MitionClientError } from "mitionjs/client";
 import type { GET, POST } from "@/app/api/posts/route";
 
-const posts = await call<typeof GET>("/api/posts", { query: { page: 2 } });
+const posts = await call<typeof GET>("/api/posts", { method: "GET", query: { page: 2 } });
 //    ^? { id: string; title: string; createdAt: string }[]
 
 try {
-  await call<typeof POST>("/api/posts", { body: { title: "Hello", content: "First post" } });
+  await call<typeof POST>("/api/posts", { method: "POST", body: { title: "Hello", content: "First post" } });
 } catch (error) {
   if (error instanceof MitionClientError && error.code === "VALIDATION_ERROR") {
-    console.log(error.details); // { issues: [{ path: ["title"], message: "..." }] }
+    console.log(error.details); // { source: "body", issues: [{ source: "body", path: ["title"], message: "..." }] }
   }
 }
 ```
@@ -140,7 +140,7 @@ A wrong field name or a missing required field is a compile error, not a runtime
 
 ### 5. HTML forms and file uploads
 
-`.body()` accepts JSON, url-encoded forms and multipart forms, so a plain `<form>` can post straight to a route. Form values are strings, so use coercing schemas for numbers and booleans.
+`.body()` accepts JSON, url-encoded forms and multipart forms, so a plain `<form>` can post straight to a route. Form values are strings, so use `z.coerce.number()` for numbers and `z.stringbool()` for checkboxes.
 
 ```ts
 // app/api/avatar/route.ts
@@ -157,7 +157,7 @@ export const POST = authed
         .instanceof(File)
         .refine((file) => file.size <= MAX_AVATAR_BYTES, "Avatar must be 2 MB or less")
         .refine((file) => ["image/png", "image/jpeg"].includes(file.type), "Use a PNG or JPEG"),
-      public: z.coerce.boolean(),
+      public: z.stringbool().default(false), // an unticked checkbox isn't sent at all
     }),
   )
   .handle(async ({ body, ctx }) => {
