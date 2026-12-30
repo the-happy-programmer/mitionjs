@@ -1,15 +1,18 @@
 import { DocsPager, DocsSidebar } from "@/components/docs-nav";
+import { GridRow } from "@/components/grid-row";
 
 export default function DocsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:gap-16">
-      <aside className="border-b py-6 md:sticky md:top-14 md:h-[calc(100svh-3.5rem)] md:overflow-y-auto md:border-b-0 md:py-10">
+    <GridRow className="grid md:min-h-[calc(100svh-3.5rem-2px)] md:grid-cols-[15rem_minmax(0,1fr)]">
+      {/* Below md the aside is the sticky page-menu bar; from md up it is the scrolling sidebar. */}
+      <aside className="sticky top-[calc(3.5rem+1px)] z-30 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60 md:z-auto md:max-h-[calc(100svh-3.5rem-1px)] md:self-start md:overflow-y-auto md:border-b-0 md:bg-transparent md:backdrop-blur-none">
         <DocsSidebar />
       </aside>
-      <main id="main" className="min-w-0 pb-20 md:py-10">
-        <article className="prose">{children}</article>
+      {/* Clips the prose rules at the column's edges. */}
+      <main id="main" className="flex min-w-0 flex-col overflow-x-clip md:border-l">
+        <article className="prose px-5 pt-12 pb-10 sm:px-10">{children}</article>
         <DocsPager />
       </main>
-    </div>
+    </GridRow>
   );
 }

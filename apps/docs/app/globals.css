@@ -1,6 +1,6 @@
 /*
- * Site-wide styles that utilities can't express: long-form MDX content and
- * the lab's stamp animation. Colours come only from the theme variables in
+ * Site-wide styles that utilities can't express: long-form MDX content, the
+ * home page's trace and the lab's stamp animation. Colours come only from the theme variables in
  * @repo/ui/globals.css. Rules sit in the components layer so utilities win.
  *
  * The theme is imported here, not in layout.tsx, so Tailwind declares its
@@ -10,7 +10,8 @@
 @import "@repo/ui/globals.css";
 @layer components {
   .prose {
-    max-width: 46rem;
+    /* A 46rem text measure plus the article's 2.5rem padding on each side. */
+    max-width: 51rem;
     font-size: 0.975rem;
     line-height: 1.75;
   }
@@ -23,17 +24,31 @@
     letter-spacing: -0.025em;
   }
 
+  /*
+   * The page's title band and its section bands are ruled off across the
+   * whole content column, not just the text measure: the rules reach out
+   * past the text and the docs layout clips them at the column's lines.
+   */
+  .prose > h1 + p,
+  .prose > h2 {
+    border-style: solid;
+    border-image: linear-gradient(var(--border), var(--border)) 1 / 0 0 1px / 0 100vw;
+  }
+
   .prose > h1 + p {
-    margin-bottom: 2rem;
+    margin-bottom: 2.5rem;
+    padding-bottom: 2.5rem;
+    border-width: 0 0 1px;
     font-size: 1.125rem;
     line-height: 1.65;
     color: var(--muted-foreground);
   }
 
   .prose > h2 {
-    margin: 3rem 0 1rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border);
+    margin: 3.5rem 0 1.25rem;
+    padding: 0.75rem 0;
+    border-width: 1px 0;
+    border-image-width: 1px 0;
     font-size: 1.5rem;
     line-height: 1.3;
     font-weight: 600;
@@ -46,6 +61,13 @@
     font-size: 1.15rem;
     font-weight: 600;
     scroll-margin-top: 5rem;
+  }
+
+  /* Straight after the title band, the band's rule is the heading's top line. */
+  .prose > h1 + p + h2 {
+    margin-top: -2.5rem;
+    border-width: 0 0 1px;
+    border-image-width: 0 0 1px;
   }
 
   .prose > h2 > a,
@@ -93,7 +115,7 @@
   }
 
   .prose a {
-    color: var(--primary);
+    color: var(--link);
     font-weight: 500;
     text-underline-offset: 0.25em;
   }
@@ -102,14 +124,12 @@
     padding: 0.15em 0.35em;
     font-size: 0.85em;
     background: var(--muted);
-    border-radius: calc(var(--radius) * 0.6);
   }
 
   .prose .table-wrap {
     margin: 1.5rem 0 1.75rem;
     overflow-x: auto;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
   }
 
   .prose table {
@@ -138,6 +158,13 @@
 
   .prose td code {
     white-space: nowrap;
+  }
+}
+
+/* The home page's one load-time moment: a request tracing through the checks. */
+@keyframes trace {
+  from {
+    transform: scaleX(0);
   }
 }
 

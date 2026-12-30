@@ -43,6 +43,8 @@ Because Hono and mitionjs both use the Fetch API, this works anywhere Hono runs:
 
 Hono middleware registered with `app.use()` still runs before the route. mitionjs middleware added with `.use()` runs inside the route, so it can add typed values to `ctx`. You can mix both. Use Hono's for things like logging and CORS, and mitionjs's for anything your handler reads.
 
+A body that Hono middleware has already read, for example with `c.req.json()`, is fine: mitionjs takes it from Hono's cache and still applies its size limit. See [Reading the body in middleware](/docs/middleware#reading-the-body-in-middleware).
+
 ## HTTPException
 
 An `HTTPException` thrown inside a route is passed on to Hono, so `app.onError` handles it the same way as in your other routes.

@@ -9,5 +9,7 @@ export const SITE_LOCALE = "en_US";
 /** Used when a build has neither SITE_URL nor a Vercel production domain, i.e. a local build. */
 export const LOCAL_SITE_URL = "http://localhost:3000";
 
-export const GITHUB_URL = "https://github.com/the-happy-programmer/mitionjs";
+/** The repository as owner/name: the source of every GitHub URL the site uses. */
+export const GITHUB_REPO = "the-happy-programmer/mitionjs";
+export const GITHUB_URL = `https://github.com/${GITHUB_REPO}`;
 export const NPM_URL = "https://www.npmjs.com/package/mitionjs";

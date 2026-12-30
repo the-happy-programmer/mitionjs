@@ -41,10 +41,7 @@ export async function CodeBlock({
   return (
     <figure
       data-slot="code-block"
-      className={cn(
-        "not-prose my-6 overflow-hidden rounded-lg border bg-card text-card-foreground",
-        className,
-      )}
+      className={cn("not-prose my-6 overflow-hidden border bg-background text-foreground", className)}
     >
       <figcaption className="flex h-10 items-center gap-2 border-b bg-muted/50 pr-1.5 pl-3.5 text-xs">
         <LanguageIcon lang={lang} />
