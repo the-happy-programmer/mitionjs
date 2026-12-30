@@ -6,7 +6,9 @@ import { Analytics } from "@vercel/analytics/next";
 import { cn } from "@repo/ui/lib/utils";
 import { SiteHeader } from "@/components/site-header";
 import { SITE_DESCRIPTION, SITE_LOCALE, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE } from "@/constants/site";
-import { allowsIndexing, siteUrl } from "@/lib/site";
+import { allowsIndexing, googleSiteVerification, siteUrl } from "@/lib/site";
+
+const googleVerification = googleSiteVerification();
 
 const fontSans = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const fontMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
@@ -26,6 +28,7 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image" },
   ...(!allowsIndexing() && { robots: { index: false, follow: false } }),
+  ...(googleVerification && { verification: { google: googleVerification } }),
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

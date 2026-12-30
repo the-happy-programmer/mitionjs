@@ -17,6 +17,11 @@ export function siteUrl(): URL {
   return new URL(LOCAL_SITE_URL);
 }
 
+/** The Google Search Console verification token, if one is set. */
+export function googleSiteVerification(): string | undefined {
+  return readSiteEnv().GOOGLE_SITE_VERIFICATION;
+}
+
 /** Whether search engines may index this build. Vercel previews and dev builds stay out of results. */
 export function allowsIndexing(): boolean {
   const { VERCEL_ENV } = readSiteEnv();
