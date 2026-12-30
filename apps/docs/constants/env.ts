@@ -15,4 +15,12 @@ export const SITE_ENV_SCHEMA = z.object({
     .string()
     .regex(/^[a-z0-9.-]+$/i)
     .optional(),
+  /**
+   * The token from Google Search Console's "HTML tag" method (the meta tag's `content`).
+   * A site without its own domain can't verify through DNS, so it uses this instead.
+   */
+  GOOGLE_SITE_VERIFICATION: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,100}$/)
+    .optional(),
 });

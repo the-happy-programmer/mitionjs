@@ -13,8 +13,9 @@ pnpm dev --filter=docs   # from the repo root: http://localhost:3000
 
 The site is fully static. On Vercel, create a project with **Root Directory** `apps/docs`; the framework, build command and Turborepo are detected.
 
-| Variable   | Required                                     | Purpose                                                                                                             |
-| ---------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `SITE_URL` | Off Vercel, or to override the Vercel domain | The public origin, e.g. `https://mitionjs.dev`. Used for canonical URLs, the sitemap, robots.txt and link previews. |
+| Variable                   | Required                                     | Purpose                                                                                                             |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `SITE_URL`                 | Off Vercel, or to override the Vercel domain | The public origin, e.g. `https://mitionjs.dev`. Used for canonical URLs, the sitemap, robots.txt and link previews. |
+| `GOOGLE_SITE_VERIFICATION` | No                                           | The `content` of Google Search Console's "HTML tag" verification. Adds the meta tag to every page.                  |
 
 On Vercel, `VERCEL_PROJECT_PRODUCTION_URL` supplies the origin when `SITE_URL` isn't set, and preview deployments are kept out of search results. An invalid value fails the build. Without either variable the build uses `http://localhost:3000`, which is only right for local builds.
