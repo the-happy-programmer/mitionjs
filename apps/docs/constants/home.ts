@@ -33,7 +33,7 @@ export const FEATURES: Feature[] = [
     body: "JSON, URL-encoded forms and multipart uploads all go through the same schema.",
   },
   {
-    title: "About 3 KB, no dependencies",
+    title: "Under 4 KB, no dependencies",
     body: "Built on the Fetch API standard, so it runs on Node, Bun, Deno and Cloudflare Workers.",
   },
   {

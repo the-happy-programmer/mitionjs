@@ -1,4 +1,4 @@
-import { ERROR_CODES, STATUS_CODES } from "./constants.js";
+import { ERROR_CODES, NEXT_CONTROL_DIGEST, STATUS_CODES } from "./constants.js";
 import type { ErrorBody, MitionErrorOptions } from "./types.js";
 
 /** "NOT_FOUND" -> "Not found" */
@@ -16,7 +16,11 @@ export class MitionError extends Error {
   readonly headers: HeadersInit | undefined;
   readonly expose: boolean;
 
-  constructor(status: number, code?: string, message?: string, options: MitionErrorOptions = {}) {
+  constructor(requestedStatus: number, code?: string, message?: string, options: MitionErrorOptions = {}) {
+    // An error must have an error status. Anything else is a bug in the caller,
+    // so it is sent as a 500 that hides its message.
+    const valid = Number.isInteger(requestedStatus) && requestedStatus >= 400 && requestedStatus < 600;
+    const status = valid ? requestedStatus : 500;
     const resolvedCode =
       code ?? STATUS_CODES[status] ?? (status >= 500 ? STATUS_CODES[500] : undefined) ?? ERROR_CODES.unknown;
     super(
@@ -28,7 +32,7 @@ export class MitionError extends Error {
     this.code = resolvedCode;
     this.details = options.details;
     this.headers = options.headers;
-    this.expose = options.expose ?? status < 500;
+    this.expose = valid && (options.expose ?? status < 500);
   }
 
   /** The body sent to the client. Unexposed errors only reveal their code. */
@@ -38,6 +42,20 @@ export class MitionError extends Error {
       ? { error: { code: this.code, message: this.message } }
       : { error: { code: this.code, message: this.message, details: this.details } };
   }
+}
+
+/**
+ * Whether a thrown value belongs to the framework running the route: Next.js
+ * control flow (`redirect()`, `notFound()`, rendering bailouts) or Hono's
+ * `HTTPException`. These are rethrown so the framework handles them exactly
+ * as it would without mitionjs.
+ */
+export function isFrameworkError(thrown: unknown): boolean {
+  if (thrown === null || typeof thrown !== "object") return false;
+  const { digest, getResponse } = thrown as { digest?: unknown; getResponse?: unknown };
+  return (
+    typeof getResponse === "function" || (typeof digest === "string" && NEXT_CONTROL_DIGEST.test(digest))
+  );
 }
 
 /** Turns anything thrown into a MitionError, hiding unknown errors behind a generic 500. */

@@ -11,12 +11,17 @@ A mitionjs route is a valid Hono handler. Pass it to `app.get`, `app.post` and t
 
 ```ts
 import { Hono } from "hono";
+import { MitionError } from "mitionjs";
 import { z } from "zod";
 import { api, authed } from "./api";
 
 const app = new Hono();
 
-const getUser = api.params(z.object({ id: z.string() })).handle(({ params }) => db.users.find(params.id));
+const getUser = api.params(z.object({ id: z.string() })).handle(async ({ params }) => {
+  const user = await db.users.find(params.id);
+  if (!user) throw new MitionError(404, "USER_NOT_FOUND", "No user with that id");
+  return user;
+});
 
 const createUser = authed
   .body(z.object({ name: z.string().min(1) }))
@@ -37,3 +42,7 @@ Because Hono and mitionjs both use the Fetch API, this works anywhere Hono runs:
 ## Using Hono middleware
 
 Hono middleware registered with `app.use()` still runs before the route. mitionjs middleware added with `.use()` runs inside the route, so it can add typed values to `ctx`. You can mix both. Use Hono's for things like logging and CORS, and mitionjs's for anything your handler reads.
+
+## HTTPException
+
+An `HTTPException` thrown inside a route is passed on to Hono, so `app.onError` handles it the same way as in your other routes.

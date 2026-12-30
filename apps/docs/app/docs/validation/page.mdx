@@ -33,11 +33,11 @@ Parts without a schema are `undefined` in your handler, so you can't read unvali
 
 ## Query values are strings
 
-Search params always arrive as strings. Use coercing schemas such as `z.coerce.number()` or `z.coerce.boolean()` to turn them into other types.
+Search params always arrive as strings. Use `z.coerce.number()` for numbers and `z.stringbool()` for booleans. Avoid `z.coerce.boolean()`: it turns the text `"false"` into `true`.
 
 ## When validation fails
 
-The client gets a `400` with every issue and where it occurred:
+The client gets a `400` listing every issue in every invalid input, so a bad query and a bad body are reported together. Each issue names its `source`, and `details.source` is the first invalid input:
 
 ```json
 {
@@ -46,7 +46,7 @@ The client gets a `400` with every issue and where it occurred:
     "message": "Invalid body",
     "details": {
       "source": "body",
-      "issues": [{ "path": ["email"], "message": "Invalid email" }]
+      "issues": [{ "source": "body", "path": ["email"], "message": "Invalid email" }]
     }
   }
 }
@@ -61,10 +61,12 @@ To change this format, use [`onError`](/docs/errors#changing-the-error-format).
 ```ts
 const PublicUser = z.object({ id: z.string(), name: z.string() });
 
-export const GET = api.output(PublicUser).handle(() => db.users.find(id)); // passwordHash, email and so on are removed
+export const GET = api.output(PublicUser).handle(() => db.users.findOrThrow(id)); // passwordHash, email and so on are removed
 ```
 
-If the handler returns data that doesn't match the schema, the client gets a `500` and the details go to `onError`. The invalid data is never sent.
+If the handler returns data that doesn't match the schema, the client gets a `500` and the details go to `onError`. The invalid data is never sent. With an output schema, a handler that can return nothing doesn't compile; throw a `MitionError(404)` for a missing record.
+
+A handler that returns a `Response` skips output validation, because mitionjs can't read a body you built yourself. Return data when you want it checked.
 
 <Callout kind="security" title="Leaks need a mistake in two places">
   With an output schema, a new database column can't reach clients just because a query selected it. Someone

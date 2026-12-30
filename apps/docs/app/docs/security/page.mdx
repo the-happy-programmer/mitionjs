@@ -18,6 +18,8 @@ mitionjs refuses `POST`, `PUT`, `PATCH` and `DELETE` requests when:
 - the `Origin` header isn't your API's own origin, the host the request was sent to, or an origin you listed, or
 - there is no `Origin` header and `Sec-Fetch-Site` is `cross-site`.
 
+A request whose `Sec-Fetch-Site` is `same-origin` is always allowed, because that is the browser's own verdict. This covers `Origin: null`, which browsers send for same-origin form posts from pages with a `no-referrer` policy. A default port in `x-forwarded-host`, such as `example.com:443`, is ignored.
+
 Browsers set both headers themselves, and pages can't forge them. Requests with neither header come from servers, scripts and webhooks. They don't carry a user's browser cookies, so they're allowed.
 
 If your frontend and API are on different origins, list the frontend:
@@ -25,6 +27,8 @@ If your frontend and API are on different origins, list the frontend:
 ```ts
 mition({ csrf: { origins: ["https://app.example.com"] } });
 ```
+
+Listed origins are compared the way browsers send them, so a trailing slash doesn't matter. An entry that isn't a full URL, such as `app.example.com`, throws when the base is created.
 
 `csrf: false` turns the check off. Only do that if the API doesn't use cookies for authentication.
 

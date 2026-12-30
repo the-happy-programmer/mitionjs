@@ -7,7 +7,7 @@ export const metadata = docMetadata(
 
 # Errors
 
-Throw a `MitionError` from middleware or a handler to send an error response. Anything else thrown becomes a generic `500`, so internal details never reach clients.
+Throw a `MitionError` from middleware or a handler to send an error response. Any other error becomes a generic `500`, so internal details never reach clients. A thrown `Response` and your framework's own errors are the exceptions ([see below](#responses-and-framework-errors)).
 
 ```ts
 import { MitionError } from "mitionjs";
@@ -35,15 +35,15 @@ The client receives:
 new MitionError(status, code?, message?, options?)
 ```
 
-| Argument          | Description                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `status`          | The HTTP status code.                                                                          |
-| `code`            | A stable code clients can check. Defaults to one derived from the status, such as `NOT_FOUND`. |
-| `message`         | A readable message. Defaults to one derived from the code, such as "Not found".                |
-| `options.details` | Extra data for the client.                                                                     |
-| `options.headers` | Headers for the error response, such as `www-authenticate` or `retry-after`.                   |
-| `options.cause`   | The underlying error. It goes to `onError` and is never sent.                                  |
-| `options.expose`  | Whether `message` and `details` are sent. Defaults to `true` below 500.                        |
+| Argument          | Description                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `status`          | The HTTP status code, from 400 to 599. Any other value is sent as a `500`.                                          |
+| `code`            | A stable code clients can check. Defaults to one derived from the status, such as `NOT_FOUND`.                      |
+| `message`         | A readable message. Defaults to one derived from the code, such as "Not found".                                     |
+| `options.details` | Extra data for the client.                                                                                          |
+| `options.headers` | Headers for the error response, such as `www-authenticate` or `retry-after`. Kept when `onError` replaces the body. |
+| `options.cause`   | The underlying error. It goes to `onError` and is never sent.                                                       |
+| `options.expose`  | Whether `message` and `details` are sent. Defaults to `true` below 500.                                             |
 
 So `throw new MitionError(401)` is enough for most cases.
 
@@ -58,7 +58,14 @@ Errors with a status of 500 or above, and anything that isn't a `MitionError`, s
 // client sees: { "error": { "code": "INTERNAL_SERVER_ERROR", "message": "Internal server error" } }
 ```
 
-The original error is passed to `onError` as `error.cause`, so you can log it.
+The original error is passed to `onError` as `error.cause`, so you can log it. An error that can't be sent as written, such as one whose `details` can't be turned into JSON, is also sent as a generic `500`.
+
+## Responses and framework errors
+
+Two kinds of thrown value aren't errors to mitionjs, so they never reach `onError`:
+
+- **A `Response`** is sent as it is, the same as returning it, with the route's headers added.
+- **Errors that belong to your framework** are rethrown for the framework to handle. These are Next.js `redirect()`, `notFound()`, `forbidden()` and `unauthorized()`, Next.js's dynamic-rendering signals, and Hono's `HTTPException`. Their responses come from the framework, so mitionjs headers and `res` changes don't apply to them.
 
 ## Logging
 
@@ -92,14 +99,15 @@ Security headers are still added to that response. If `onError` itself throws, m
 
 ## Built-in errors
 
-| Status | Code                       | When                                                  |
-| ------ | -------------------------- | ----------------------------------------------------- |
-| 400    | `VALIDATION_ERROR`         | A schema rejected the query, params or body.          |
-| 400    | `INVALID_JSON`             | The body isn't valid JSON.                            |
-| 400    | `INVALID_FORM_DATA`        | The body isn't valid multipart form data.             |
-| 400    | `PAYLOAD_TOO_COMPLEX`      | The body is nested too deeply or has too many keys.   |
-| 403    | `CSRF_REJECTED`            | A cross-site request tried to change state.           |
-| 413    | `PAYLOAD_TOO_LARGE`        | The body is over the size limit.                      |
-| 415    | `UNSUPPORTED_MEDIA_TYPE`   | The content type isn't accepted.                      |
-| 500    | `OUTPUT_VALIDATION_FAILED` | The handler returned data the output schema rejected. |
-| 500    | `INTERNAL_SERVER_ERROR`    | Anything thrown that isn't a `MitionError`.           |
+| Status | Code                       | When                                                                          |
+| ------ | -------------------------- | ----------------------------------------------------------------------------- |
+| 400    | `VALIDATION_ERROR`         | A schema rejected the query, params or body.                                  |
+| 400    | `BAD_REQUEST`              | The body stopped before the end, for example because the client disconnected. |
+| 400    | `INVALID_JSON`             | The body isn't valid JSON.                                                    |
+| 400    | `INVALID_FORM_DATA`        | The body isn't valid multipart form data.                                     |
+| 400    | `PAYLOAD_TOO_COMPLEX`      | The body is nested too deeply, or the body or query has too many keys.        |
+| 403    | `CSRF_REJECTED`            | A cross-site request tried to change state.                                   |
+| 413    | `PAYLOAD_TOO_LARGE`        | The body is over the size limit.                                              |
+| 415    | `UNSUPPORTED_MEDIA_TYPE`   | The content type isn't accepted.                                              |
+| 500    | `OUTPUT_VALIDATION_FAILED` | The handler returned data the output schema rejected.                         |
+| 500    | `INTERNAL_SERVER_ERROR`    | Anything thrown that isn't a `MitionError`.                                   |

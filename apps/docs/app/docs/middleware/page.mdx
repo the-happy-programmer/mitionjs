@@ -23,7 +23,16 @@ A middleware function can do one of three things:
 - **Return a `Response`** to answer straight away, for example a redirect.
 - **Throw a `MitionError`** to refuse the request with that status.
 
-Returning nothing lets the request continue unchanged.
+Returning nothing lets the request continue unchanged. When a middleware returns an object only some of the time, its fields are typed as optional, so the handler has to check for them:
+
+```ts
+const maybeUser = api.use(async ({ request }) => {
+  const user = await getUser(request);
+  if (user) return { user };
+});
+
+export const GET = maybeUser.handle(({ ctx }) => (ctx.user ? { name: ctx.user.name } : { name: "Guest" }));
+```
 
 ## Building on a base
 
@@ -66,6 +75,25 @@ export const POST = api.meta({ rateLimit: 5 }).handle(/* ... */);
 ```
 
 Headers set on `res` are also sent when the request fails, so clients see rate-limit headers on a `429` too.
+
+Each request gets its own copy of `meta`, so changing it in middleware affects only that request.
+
+## What middleware returns
+
+Return a plain object. Its fields are copied into `ctx`, so a class instance would lose its methods; mitionjs refuses one with a `500` and tells `onError` why. Wrap it instead: `return { session }`.
+
+## Reading the body in middleware
+
+mitionjs reads the body after middleware, under its size limits. A middleware that needs the raw body, such as one checking a webhook signature, should read a copy so the route can still parse it:
+
+```ts
+const signed = api.use(async ({ request }) => {
+  const raw = await request.clone().text();
+  if (!(await verifySignature(raw, request.headers.get("x-signature")))) throw new MitionError(401);
+});
+```
+
+A copy read in middleware isn't covered by mitionjs's size limit, so add this middleware only to the routes that need it, and keep a body size limit at your host or proxy. Reading `request` itself uses up the body, and the route fails with a `500` whose cause says so. With Hono, a body already read by Hono middleware is fine: mitionjs takes it from Hono's cache and still applies the size limit.
 
 ## Why it runs before parsing
 

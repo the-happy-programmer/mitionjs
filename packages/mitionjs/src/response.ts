@@ -1,6 +1,6 @@
-import { JSON_HEADERS } from "./constants.js";
+import { JSON_HEADERS, NULL_BODY_STATUSES } from "./constants.js";
 import { mergeHeaders } from "./headers.js";
-import type { MitionError } from "./errors.js";
+import { toMitionError, type MitionError } from "./errors.js";
 import type { ResponseState } from "./types.js";
 
 /**
@@ -16,18 +16,28 @@ export function createResponder(routeHeaders: Headers) {
   };
 
   return {
-    /** Sends a Response returned by user code, adding the route's headers. */
-    passThrough: (response: Response, res: ResponseState) =>
-      respond(response.status, response.body, res.headers, response.headers),
+    /**
+     * Sends a Response returned by user code, adding the route's headers.
+     * `errorHeaders` are those of the error an `onError` Response replaces.
+     */
+    passThrough: (response: Response, res: ResponseState, errorHeaders?: HeadersInit) =>
+      respond(response.status, response.body, res.headers, errorHeaders, response.headers),
 
-    /** Sends data as JSON, or 204 when there is none and no other status was set. */
+    /** Sends data as JSON, or no body when there is no data or the status allows none. */
     json: (data: unknown, res: ResponseState) =>
-      data === undefined
+      data === undefined || NULL_BODY_STATUSES.includes(res.status)
         ? respond(res.status === 200 ? 204 : res.status, null, res.headers)
         : respond(res.status, JSON.stringify(data), res.headers, JSON_HEADERS),
 
     /** Sends the default error body. */
-    error: (error: MitionError, res: ResponseState) =>
-      respond(error.status, JSON.stringify(error), res.headers, error.headers, JSON_HEADERS),
+    error: (error: MitionError, res: ResponseState) => {
+      try {
+        return respond(error.status, JSON.stringify(error), res.headers, error.headers, JSON_HEADERS);
+      } catch {
+        // The error can't be sent as it is (details that aren't JSON, invalid
+        // headers). onError has already seen it, so a generic 500 is safe.
+        return respond(500, JSON.stringify(toMitionError(undefined)), res.headers, JSON_HEADERS);
+      }
+    },
   };
 }

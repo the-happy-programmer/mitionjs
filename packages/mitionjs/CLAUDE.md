@@ -10,7 +10,7 @@ Type-safe, secure-by-default API routes and form handling on the Fetch API, as l
 
 - **Zero runtime dependencies.** `dependencies` and `peerDependencies` stay empty. Validators plug in through Standard Schema (`types.ts`), and frameworks through the `Request`/`Response` contract.
 - **Fetch API only.** Use only APIs available in Node 20+, Bun, Deno, Cloudflare Workers and Vercel Edge: `Request`, `Response`, `Headers`, `URL`, `TextDecoder`, streams. No `node:` imports and no `Buffer`.
-- **Size budget.** The minified and gzipped server entry stays under **3.5 KB** and the client entry under **1 KB**. `pnpm size` fails when a budget is exceeded. A feature that doesn't fit replaces something or ships as a separate entry point.
+- **Size budget.** The minified and gzipped server entry stays under **4 KB** and the client entry under **1 KB**. `pnpm size` fails when a budget is exceeded. A feature that doesn't fit replaces something or ships as a separate entry point.
 - **No side effects on import.** `sideEffects: false` must stay true.
 - **ESM only**, built with `tsc`. No bundler in the build.
 

@@ -1,13 +1,14 @@
 import { DEFAULT_ACCEPT, DEFAULT_LIMITS } from "./constants.js";
 import { mergeHeaders } from "./headers.js";
 import { createRoute } from "./route.js";
-import { resolveSecurityHeaders } from "./security.js";
+import { resolveCsrf, resolveSecurityHeaders } from "./security.js";
 import type {
   AnyHandler,
   AnyMiddleware,
   AnySchema,
   EmptyObject,
   HandlerArgs,
+  HandlerOutput,
   InferSchemaInput,
   InferSchemaOutput,
   Limits,
@@ -15,7 +16,6 @@ import type {
   MergeCtx,
   MiddlewareArgs,
   MitionOptions,
-  OrUndefined,
   Route,
   RouteDefinition,
   SchemaIn,
@@ -100,7 +100,7 @@ export class MitionBuilder<
    * Finishes the route. Return data to send it as JSON (status 200, or 204
    * when there is none), or return a Response to send it as it is.
    */
-  handle<R extends (TOutput extends AnySchema ? InferSchemaInput<TOutput> : unknown) | Response | void>(
+  handle<R extends (TOutput extends AnySchema ? InferSchemaInput<TOutput> | Response : unknown)>(
     handler: (
       args: HandlerArgs<TCtx, TMeta, SchemaOut<TQuery>, SchemaOut<TParams>, SchemaOut<TBody>>,
     ) => MaybePromise<R>,
@@ -108,7 +108,7 @@ export class MitionBuilder<
     query: SchemaIn<TQuery>;
     params: SchemaIn<TParams>;
     body: SchemaIn<TBody>;
-    output: TOutput extends AnySchema ? InferSchemaOutput<TOutput> : OrUndefined<Exclude<R, Response | void>>;
+    output: TOutput extends AnySchema ? InferSchemaOutput<TOutput> : HandlerOutput<R>;
   }> {
     // The runtime checks guarantee what these types promise: middleware built
     // the ctx, schemas produced the input. TypeScript can't follow that, so the
@@ -131,7 +131,7 @@ export function mition<TMeta extends object = Record<string, unknown>>(
   return new MitionBuilder({
     options: {
       headers: mergeHeaders(resolveSecurityHeaders(options.securityHeaders), options.headers),
-      csrf: options.csrf === false ? undefined : typeof options.csrf === "object" ? options.csrf : {},
+      csrf: resolveCsrf(options.csrf),
       accept: options.accept ?? DEFAULT_ACCEPT,
       onError: options.onError,
     },

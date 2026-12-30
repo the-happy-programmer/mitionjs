@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
@@ -451,6 +452,65 @@ describe("frameworks", () => {
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
+  it("rethrows Next.js redirect(), notFound() and rendering bailouts for Next to handle", async () => {
+    // The shapes Next.js 16 throws: an Error whose `digest` says what it is.
+    const signals = [
+      "NEXT_REDIRECT;replace;/login;307;",
+      "NEXT_HTTP_ERROR_FALLBACK;404",
+      "DYNAMIC_SERVER_USAGE",
+      "BAILOUT_TO_CLIENT_SIDE_RENDERING",
+    ].map((digest) => Object.assign(new Error(digest), { digest }));
+    const onError = vi.fn();
+    for (const signal of signals) {
+      const throwing = () => {
+        throw signal;
+      };
+      await expect(mition({ onError }).handle(throwing)(req("/"))).rejects.toBe(signal);
+      await expect(
+        mition({ onError })
+          .use(throwing)
+          .handle(() => 1)(req("/")),
+      ).rejects.toBe(signal);
+    }
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("still hides errors whose digest is not a Next.js one", async () => {
+    const res = await mition().handle(() => {
+      throw Object.assign(new Error("secret"), { digest: "1234567" });
+    })(req("/"));
+    expect(res.status).toBe(500);
+  });
+
+  it("lets Hono handle an HTTPException", async () => {
+    const app = new Hono();
+    app.get(
+      "/",
+      mition().handle(() => {
+        throw new HTTPException(401, { message: "Sign in first" });
+      }),
+    );
+    const res = await app.request("/");
+    expect(res.status).toBe(401);
+    expect(await res.text()).toBe("Sign in first");
+  });
+
+  it("sends a thrown Response like a returned one", async () => {
+    const onError = vi.fn();
+    const api = mition({ headers: { "x-api": "1" }, onError });
+    const gone = () => {
+      throw new Response("gone", { status: 410 });
+    };
+    for (const route of [api.handle(gone), api.use(gone).handle(() => 1)]) {
+      const res = await route(req("/"));
+      expect(res.status).toBe(410);
+      expect(await res.text()).toBe("gone");
+      expect(res.headers.get("x-api")).toBe("1");
+      expect(res.headers.get("x-frame-options")).toBe("DENY");
+    }
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("accepts Valibot schemas", async () => {
     const POST = mition()
       .body(v.object({ age: v.pipe(v.number(), v.minValue(18)) }))
@@ -479,21 +539,84 @@ describe("client", () => {
   }) as typeof fetch;
 
   it("types input and the JSON output", async () => {
-    const user = await call<typeof GET>("/user", { query: { id: "1" }, fetch: fetcher });
+    const user = await call<typeof GET>("/user", { method: "GET", query: { id: "1" }, fetch: fetcher });
     expectTypeOf(user).toEqualTypeOf<{ id: string; createdAt: string }>();
     expectTypeOf<InferOutput<typeof POST>>().toEqualTypeOf<{ ok: true }>();
     expect(user).toEqual({ id: "1", createdAt: new Date(0).toISOString() });
 
     // @ts-expect-error query is required
-    void (() => call<typeof GET>("/user"));
+    void (() => call<typeof GET>("/user", { method: "GET" }));
     // @ts-expect-error wrong body type
-    void (() => call<typeof POST>("/user", { body: { name: 1 } }));
+    void (() => call<typeof POST>("/user", { method: "POST", body: { name: 1 } }));
+  });
+
+  it("sends the method it is given, which is required", async () => {
+    const DELETE = mition().handle(() => {});
+    const methods: string[] = [];
+    const record = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(new URL(String(input), URL_BASE), init);
+      methods.push(request.method);
+      return DELETE(request);
+    }) as typeof fetch;
+    expect(await call<typeof DELETE>("/user/1", { method: "DELETE", fetch: record })).toBeUndefined();
+    expect(methods).toEqual(["DELETE"]);
+
+    // @ts-expect-error the method is required: a route doesn't know which one it is exported as
+    void (() => call<typeof DELETE>("/user/1"));
+    // @ts-expect-error methods come from a fixed list, so a typo doesn't compile
+    void (() => call<typeof DELETE>("/user/1", { method: "DELTE" }));
+    // @ts-expect-error method, headers, signal and body have their own options, not init's
+    void (() => call<typeof DELETE>("/user/1", { method: "DELETE", init: { method: "GET" } }));
+  });
+
+  it("sends a body containing files as multipart form data", async () => {
+    const UPLOAD = mition()
+      .body(z.object({ title: z.string(), avatar: z.instanceof(File), tags: z.array(z.string()) }))
+      .handle(({ body }) => ({
+        title: body.title,
+        name: body.avatar.name,
+        size: body.avatar.size,
+        tags: body.tags,
+      }));
+    const upload = ((input: RequestInfo | URL, init?: RequestInit) =>
+      UPLOAD(new Request(new URL(String(input), URL_BASE), init))) as typeof fetch;
+    const avatar = new File(["hello"], "a.png", { type: "image/png" });
+
+    const sent = await call<typeof UPLOAD>("/upload", {
+      method: "POST",
+      body: { title: "Hi", avatar, tags: ["a", "b"] },
+      fetch: upload,
+    });
+    expect(sent).toEqual({ title: "Hi", name: "a.png", size: 5, tags: ["a", "b"] });
+
+    const form = new FormData();
+    form.set("title", "Hi");
+    form.set("avatar", avatar);
+    form.append("tags", "a");
+    form.append("tags", "b");
+    expect(await call<typeof UPLOAD>("/upload", { method: "POST", body: form, fetch: upload })).toEqual(sent);
+  });
+
+  it("sends dates in queries and forms as ISO text, and refuses objects", async () => {
+    const urls: string[] = [];
+    const record = ((input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return Promise.resolve(Response.json({}));
+    }) as typeof fetch;
+    const at = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
+    await call<typeof GET>("/user", { method: "GET", query: { id: "1", at } as never, fetch: record });
+    expect(new URL(urls[0] ?? "", URL_BASE).searchParams.get("at")).toBe("2026-01-02T03:04:05.000Z");
+    await expect(
+      call<typeof GET>("/user", { method: "GET", query: { id: { a: 1 } } as never, fetch: record }),
+    ).rejects.toThrow(TypeError);
   });
 
   it("throws typed errors", async () => {
-    const error = await call<typeof POST>("/user", { body: { name: "taken" }, fetch: fetcher }).catch(
-      (e) => e,
-    );
+    const error = await call<typeof POST>("/user", {
+      method: "POST",
+      body: { name: "taken" },
+      fetch: fetcher,
+    }).catch((e) => e);
     expect(error).toBeInstanceOf(MitionClientError);
     expect(error).toMatchObject({ status: 409, code: "NAME_TAKEN", message: "That name is taken" });
   });
@@ -507,11 +630,344 @@ describe("types", () => {
     api.handle(() => ({ id: "1" }));
   });
 
+  it("makes ctx values optional when middleware may return nothing", () => {
+    const signedIn = (request: Request) => request.headers.has("authorization");
+    mition()
+      .use(({ request }) => {
+        if (signedIn(request)) return { user: { id: "u1" } };
+      })
+      .handle(({ ctx }) => {
+        expectTypeOf(ctx).toEqualTypeOf<{ user?: { id: string } }>();
+      });
+    mition()
+      .use(({ request }) => (signedIn(request) ? { user: { id: "u1" } } : undefined))
+      .handle(({ ctx }) => {
+        expectTypeOf(ctx).toEqualTypeOf<{ user?: { id: string } }>();
+      });
+    mition()
+      .use(({ request }) =>
+        signedIn(request) ? { user: { id: "u1" } } : new Response(null, { status: 401 }),
+      )
+      .handle(({ ctx }) => {
+        expectTypeOf(ctx).toEqualTypeOf<{ user: { id: string } }>();
+      });
+  });
+
+  it("keeps a ctx value required when only a later, optional middleware replaces it", () => {
+    mition()
+      .use(() => ({ role: "user" as const }))
+      .use(({ request }) => (request.headers.has("x-admin") ? { role: "admin" as const } : undefined))
+      .handle(({ ctx }) => {
+        expectTypeOf(ctx).toEqualTypeOf<{ role: "user" | "admin" }>();
+      });
+  });
+
   it("leaves unvalidated input undefined", () => {
     mition().handle(({ query, body, params }) => {
       expectTypeOf(query).toEqualTypeOf<undefined>();
       expectTypeOf(body).toEqualTypeOf<undefined>();
       expectTypeOf(params).toEqualTypeOf<undefined>();
     });
+  });
+});
+
+describe("error responses", () => {
+  const generic = { error: { code: "INTERNAL_SERVER_ERROR", message: "Internal server error" } };
+
+  it("sends a generic 500 when an error's details can't be sent as JSON", async () => {
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    for (const details of [10n, circular]) {
+      const res = await mition().handle(() => {
+        throw new MitionError(400, "BAD", "Bad", { details });
+      })(req("/"));
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual(generic);
+      expect(res.headers.get("x-frame-options")).toBe("DENY");
+    }
+  });
+
+  it("sends a 500 for an error status that isn't 4xx or 5xx", async () => {
+    for (const status of [700, 200, 4.5]) {
+      const res = await mition().handle(() => {
+        throw new MitionError(status, "ODD", "Secret message");
+      })(req("/"));
+      expect(res.status).toBe(500);
+      expect(await res.text()).not.toContain("Secret");
+    }
+  });
+
+  it("keeps the error's own headers when onError replaces the body", async () => {
+    const res = await mition({
+      onError: (error) => Response.json({ code: error.code }, { status: error.status }),
+    }).handle(() => {
+      throw new MitionError(429, undefined, undefined, { headers: { "retry-after": "30" } });
+    })(req("/"));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("30");
+  });
+
+  it("gives common statuses their own codes", () => {
+    expect(new MitionError(402).code).toBe("PAYMENT_REQUIRED");
+    expect(new MitionError(410).code).toBe("GONE");
+    expect(new MitionError(501).code).toBe("NOT_IMPLEMENTED");
+    expect(new MitionError(502).code).toBe("BAD_GATEWAY");
+    expect(new MitionError(504).code).toBe("GATEWAY_TIMEOUT");
+  });
+
+  it("reports every invalid input, not only the first", async () => {
+    const POST = mition()
+      .query(z.object({ page: z.coerce.number() }))
+      .body(z.object({ name: z.string() }))
+      .handle(() => 1);
+    const { error } = await (await POST(json("/?page=x", { name: 1 }))).json();
+    expect(error.message).toBe("Invalid query and body");
+    expect(error.details.source).toBe("query");
+    expect(
+      error.details.issues.map((issue: { source: string; path: string[] }) => [issue.source, issue.path]),
+    ).toEqual([
+      ["query", ["page"]],
+      ["body", ["name"]],
+    ]);
+  });
+});
+
+describe("reading the body", () => {
+  const echo = mition()
+    .body(z.object({ a: z.number() }))
+    .handle(({ body }) => body);
+
+  it("reads a body that Hono middleware has already read", async () => {
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      await c.req.json();
+      await next();
+    });
+    app.post("/", echo);
+    app.post(
+      "/small",
+      mition({ limits: { bodySize: 4 } })
+        .body(z.unknown())
+        .handle(() => 1),
+    );
+    const init = { method: "POST", headers: { "content-type": "application/json" }, body: '{"a":1}' };
+    const res = await app.request("/", init);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ a: 1 });
+    expect((await app.request("/small", init)).status).toBe(413);
+  });
+
+  it("lets middleware read a clone of the body", async () => {
+    const res = await mition()
+      .use(async ({ request }) => ({ raw: await request.clone().text() }))
+      .body(z.object({ a: z.number() }))
+      .handle(({ body, ctx }) => ({ ...body, raw: ctx.raw }))(json("/", { a: 1 }));
+    expect(await res.json()).toEqual({ a: 1, raw: '{"a":1}' });
+  });
+
+  it("explains in onError when middleware read the body itself", async () => {
+    const onError = vi.fn();
+    const res = await mition({ onError })
+      .use(async ({ request }) => {
+        await request.text();
+      })
+      .body(z.object({ a: z.number() }))
+      .handle(() => 1)(json("/", { a: 1 }));
+    expect(res.status).toBe(500);
+    expect(String(onError.mock.calls[0]?.[0].cause)).toContain("request.clone()");
+  });
+
+  it("answers 400, not 500, when the body stops partway", async () => {
+    const onError = vi.fn();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"a"'));
+        controller.error(new Error("socket hang up"));
+      },
+    });
+    const res = await mition({ onError })
+      .body(z.unknown())
+      .handle(() => 1)(
+      req("/", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(res.status).toBe(400);
+    expect(onError.mock.calls[0]?.[0].status).toBe(400);
+  });
+
+  it("says which part of the request is too complex", async () => {
+    const GET = mition({ limits: { keys: 2 } })
+      .query(z.unknown())
+      .handle(() => 1);
+    const { error } = await (await GET(req("/?a=1&b=2&c=3"))).json();
+    expect(error.message).toBe("Request query is too complex");
+  });
+
+  it("treats an empty file input as a missing field", async () => {
+    const POST = mition()
+      .body(z.object({ title: z.string(), avatar: z.instanceof(File).optional() }))
+      .handle(({ body }) => ({ avatar: body.avatar?.name ?? null }));
+    // What a browser sends for a file input left empty (Node's FormData encodes it differently).
+    const body = [
+      "--b",
+      'Content-Disposition: form-data; name="title"',
+      "",
+      "Hi",
+      "--b",
+      'Content-Disposition: form-data; name="avatar"; filename=""',
+      "Content-Type: application/octet-stream",
+      "",
+      "",
+      "--b--",
+      "",
+    ].join("\r\n");
+    const res = await POST(
+      req("/", { method: "POST", headers: { "content-type": "multipart/form-data; boundary=b" }, body }),
+    );
+    expect(await res.json()).toEqual({ avatar: null });
+  });
+});
+
+describe("request state", () => {
+  it("gives each request its own copy of meta", async () => {
+    const GET = mition<{ hits: number }>()
+      .use(({ meta }) => {
+        meta.hits = (meta.hits ?? 0) + 1;
+      })
+      .meta({ hits: 0 })
+      .handle(({ meta }) => ({ hits: meta.hits }));
+    expect(await (await GET(req("/"))).json()).toEqual({ hits: 1 });
+    expect(await (await GET(req("/"))).json()).toEqual({ hits: 1 });
+  });
+
+  it("refuses a class instance from middleware, whose methods would be lost", async () => {
+    class Session {
+      constructor(readonly id: string) {}
+      isAdmin() {
+        return false;
+      }
+    }
+    const onError = vi.fn();
+    const handler = vi.fn();
+    const res = await mition({ onError })
+      .use(() => new Session("s1"))
+      .handle(handler)(req("/"));
+    expect(res.status).toBe(500);
+    expect(handler).not.toHaveBeenCalled();
+    expect(String(onError.mock.calls[0]?.[0].cause)).toContain("plain object");
+
+    const wrapped = await mition()
+      .use(() => ({ session: new Session("s1") }))
+      .handle(({ ctx }) => ({ admin: ctx.session.isAdmin() }))(req("/"));
+    expect(await wrapped.json()).toEqual({ admin: false });
+  });
+
+  it("sends no body when the handler sets a no-content status", async () => {
+    const res = await mition().handle(({ res }) => {
+      res.status = 204;
+      return { ignored: true };
+    })(req("/"));
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
+  });
+});
+
+describe("security edge cases", () => {
+  const POST = mition().handle(() => 1);
+  const post = (headers: Record<string, string>, url = "/") => POST(req(url, { method: "POST", headers }));
+
+  it("removes security headers whatever their case", async () => {
+    const res = await mition({
+      securityHeaders: { "X-Frame-Options": false, "Cache-Control": "private" },
+    }).handle(() => 1)(req("/"));
+    expect(res.headers.get("x-frame-options")).toBeNull();
+    expect(res.headers.get("cache-control")).toBe("private");
+  });
+
+  it("matches listed origins written with a trailing slash, and refuses invalid ones", async () => {
+    const listed = mition({ csrf: { origins: ["https://app.test/"] } }).handle(() => 1);
+    expect((await listed(req("/", { method: "POST", headers: { origin: "https://app.test" } }))).status).toBe(
+      200,
+    );
+    expect(() => mition({ csrf: { origins: ["app.test"] } })).toThrow(TypeError);
+  });
+
+  it("ignores a default port in x-forwarded-host", async () => {
+    const proxied = (forwardedHost: string) =>
+      POST(
+        new Request("http://internal:3000/", {
+          method: "POST",
+          headers: { origin: "https://public.test", "x-forwarded-host": forwardedHost },
+        }),
+      );
+    expect((await proxied("public.test:443")).status).toBe(200);
+    expect((await proxied("public.test:8443")).status).toBe(403);
+  });
+
+  it("trusts Sec-Fetch-Site: same-origin, even with Origin: null", async () => {
+    expect((await post({ origin: "null", "sec-fetch-site": "same-origin" })).status).toBe(200);
+    expect((await post({ origin: "null", "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await post({ origin: "https://evil.test", "sec-fetch-site": "cross-site" })).status).toBe(403);
+  });
+});
+
+describe("output types", () => {
+  it("keeps undefined in the client output when the handler may return nothing", async () => {
+    const GET = mition().handle(({ request }) => (request.headers.has("x-id") ? { id: "1" } : undefined));
+    expectTypeOf<InferOutput<typeof GET>>().toEqualTypeOf<{ id: string } | undefined>();
+    const DELETE = mition().handle(() => {});
+    expectTypeOf<InferOutput<typeof DELETE>>().toEqualTypeOf<undefined>();
+    expect((await GET(req("/"))).status).toBe(204);
+    expect((await DELETE(req("/"))).status).toBe(204);
+  });
+
+  it("requires a return value when there is an output schema", () => {
+    const api = mition().output(z.object({ id: z.string() }));
+    // @ts-expect-error the handler must return the output
+    api.handle(() => {});
+    // @ts-expect-error the handler must return the output
+    api.handle(async () => {});
+    api.handle(() => new Response(null, { status: 204 }));
+  });
+});
+
+describe("client edge cases", () => {
+  const GET = mition()
+    .query(z.object({ page: z.coerce.number() }))
+    .handle(({ query }) => ({ page: query.page }));
+  const respondWith = (response: Response) => (() => Promise.resolve(response)) as typeof fetch;
+
+  it("throws when a successful response isn't JSON", async () => {
+    const html = respondWith(
+      new Response("<html>Sign in</html>", { headers: { "content-type": "text/html" } }),
+    );
+    const error = await call<typeof GET>("/", { method: "GET", query: { page: 1 }, fetch: html }).catch(
+      (e) => e,
+    );
+    expect(error).toBeInstanceOf(MitionClientError);
+    expect(error).toMatchObject({ status: 200, code: "INVALID_RESPONSE" });
+  });
+
+  it("puts query params before a #hash", async () => {
+    const urls: string[] = [];
+    const route = ((input: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(String(input));
+      return GET(new Request(new URL(String(input), URL_BASE), init));
+    }) as typeof fetch;
+    expect(await call<typeof GET>("/list#top", { method: "GET", query: { page: 2 }, fetch: route })).toEqual({
+      page: 2,
+    });
+    expect(urls).toEqual(["/list?page=2#top"]);
+  });
+
+  it("only accepts values a URL can carry for coerced query fields", () => {
+    void (() => call<typeof GET>("/", { method: "GET", query: { page: "2" } }));
+    void (() => call<typeof GET>("/", { method: "GET", query: { page: new Date() } }));
+    // @ts-expect-error objects can't be sent in a query
+    void (() => call<typeof GET>("/", { method: "GET", query: { page: { n: 2 } } }));
   });
 });

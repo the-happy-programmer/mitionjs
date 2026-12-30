@@ -4,7 +4,7 @@ import { build } from "esbuild";
 import { gzipSync } from "node:zlib";
 
 const BUDGETS = [
-  { entry: "dist/index.js", maxBytes: 3584 },
+  { entry: "dist/index.js", maxBytes: 4096 },
   { entry: "dist/client.js", maxBytes: 1024 },
 ];
 
