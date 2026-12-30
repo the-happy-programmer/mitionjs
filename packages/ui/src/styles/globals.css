@@ -1,7 +1,8 @@
 /*
  * The shadcn theme for the whole monorepo: preset b1PzgO (Nova style,
- * neutral base, blue accent, Inter, small radius). The single source of
- * colours, radii and fonts. Nothing else may hard-code a colour.
+ * neutral base, blue accent, Inter), with the radius set to 0 so every
+ * surface and control is square, to suit the site's exposed grid. The single
+ * source of colours, radii and fonts. Nothing else may hard-code a colour.
  */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -55,6 +56,7 @@
   --font-mono: var(--font-mono);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-link: var(--link);
 }
 
 :root {
@@ -81,7 +83,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.45rem;
+  --radius: 0;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.546 0.245 262.881);
@@ -90,13 +92,19 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-  /* Added for mitionjs: verdict colours and syntax highlighting, tuned to the palette above. */
+  /*
+   * Added for mitionjs: verdict colours, and syntax highlighting inspired by
+   * Tokyo Night (purple keywords, green strings, orange numbers, blue
+   * functions), retuned so every token passes WCAG AA on the code background.
+   */
   --success: oklch(0.527 0.137 150.069);
   --warning: oklch(0.555 0.163 48.998);
-  --syntax-keyword: var(--primary);
-  --syntax-string: oklch(0.527 0.137 150.069);
-  --syntax-constant: oklch(0.555 0.163 48.998);
-  --syntax-function: oklch(0.496 0.265 301.924);
+  /* Accent-coloured text. The primary blue is a fill colour: too dark for text on the dark background. */
+  --link: var(--primary);
+  --syntax-keyword: oklch(0.5 0.18 300);
+  --syntax-string: oklch(0.52 0.13 130);
+  --syntax-constant: oklch(0.58 0.15 50);
+  --syntax-function: oklch(0.5 0.17 265);
   --syntax-comment: var(--muted-foreground);
   --syntax-punctuation: var(--muted-foreground);
 }
@@ -135,10 +143,11 @@
   --sidebar-ring: oklch(0.556 0 0);
   --success: oklch(0.765 0.177 163.223);
   --warning: oklch(0.828 0.189 84.429);
-  --syntax-keyword: oklch(0.707 0.165 254.624);
-  --syntax-string: oklch(0.792 0.209 151.711);
-  --syntax-constant: oklch(0.828 0.189 84.429);
-  --syntax-function: oklch(0.714 0.203 305.504);
+  --link: oklch(0.74 0.13 262);
+  --syntax-keyword: oklch(0.76 0.13 300);
+  --syntax-string: oklch(0.82 0.14 125);
+  --syntax-constant: oklch(0.79 0.13 50);
+  --syntax-function: oklch(0.74 0.13 265);
   --syntax-comment: var(--muted-foreground);
   --syntax-punctuation: var(--muted-foreground);
 }

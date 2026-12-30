@@ -25,6 +25,17 @@ export interface CodeBlockProps {
   className?: string;
 }
 
+export interface BrandIconProps {
+  icon: SimpleIcon;
+  /** Defaults to the text colour. */
+  color?: string;
+  className?: string;
+}
+
+export interface GitHubIconProps {
+  className?: string;
+}
+
 export interface LanguageIconProps {
   lang: CodeLang;
   className?: string;
@@ -35,6 +46,16 @@ export interface CopyButtonProps {
   /** Read by screen readers. Default "Copy code". */
   label?: string;
   className?: string;
+}
+
+export interface CopyCommandProps {
+  command: string;
+  className?: string;
+}
+
+export interface CopyState {
+  copied: boolean;
+  copy: () => Promise<void>;
 }
 
 export interface CalloutProps {

@@ -17,14 +17,14 @@ function mition<Meta extends object = Record<string, unknown>>(options?: MitionO
 
 Creates a base. `Meta` describes the metadata routes can set with `.meta()`.
 
-| Option            | Type                                                         | Default                 |
-| ----------------- | ------------------------------------------------------------ | ----------------------- |
-| `headers`         | `HeadersInit`                                                | none                    |
-| `securityHeaders` | `boolean \| Record<string, string \| false>`                 | `true`                  |
-| `csrf`            | `boolean \| { origins?: string[] }`                          | `true`                  |
-| `limits`          | `{ bodySize?: number; depth?: number; keys?: number }`       | `1048576`, `32`, `1000` |
-| `accept`          | `("json" \| "form" \| "multipart")[]`                        | all three               |
-| `onError`         | `(error: MitionError, request: Request) => Response \| void` | none                    |
+| Option            | Type                                                                                 | Default                 |
+| ----------------- | ------------------------------------------------------------------------------------ | ----------------------- |
+| `headers`         | `HeadersInit`                                                                        | none                    |
+| `securityHeaders` | `boolean \| Record<string, string \| false>`                                         | `true`                  |
+| `csrf`            | `boolean \| { origins?: string[] }`                                                  | `true`                  |
+| `limits`          | `{ bodySize?: number; depth?: number; keys?: number }`                               | `1048576`, `32`, `1000` |
+| `accept`          | `("json" \| "form" \| "multipart")[]`                                                | all three               |
+| `onError`         | `(error: MitionError, request: Request) => Response \| void`, or a Promise of either | none                    |
 
 ## Builder methods
 
@@ -73,21 +73,35 @@ See [Errors](/docs/errors).
 
 ## Types
 
-| Export                     | Description                                          |
-| -------------------------- | ---------------------------------------------------- |
-| `InferInput<typeof R>`     | `{ query, params, body }` as the route accepts them. |
-| `InferOutput<typeof R>`    | The JSON the route responds with.                    |
-| `Route`                    | The type of a finished route.                        |
-| `MitionOptions`            | The options for `mition()`.                          |
-| `StandardSchemaV1`         | The Standard Schema interface.                       |
-| `DEFAULT_SECURITY_HEADERS` | The default security headers (a value, not a type).  |
-| `DEFAULT_LIMITS`           | The default limits (a value, not a type).            |
+| Export                     | Description                                                                            |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `InferInput<typeof R>`     | `{ query, params, body }` as the route accepts them.                                   |
+| `InferOutput<typeof R>`    | The JSON the route responds with, or `undefined` when it can answer `204`.             |
+| `Jsonify<T>`               | The type `T` becomes after `JSON.stringify` and `JSON.parse`.                          |
+| `Route`                    | The type of a finished route.                                                          |
+| `RouteTypes`               | The input and output types a route carries, which `InferInput` and `InferOutput` read. |
+| `MitionBuilder`            | The class `mition()` returns. Build routes from `mition()` rather than with `new`.     |
+| `MitionOptions`            | The options for `mition()`.                                                            |
+| `CsrfOptions`              | The object form of the `csrf` option: `{ origins?: string[] }`.                        |
+| `SecurityHeaderOptions`    | The `securityHeaders` option.                                                          |
+| `Limits`                   | `{ bodySize, depth, keys }`.                                                           |
+| `BodyKind`                 | `"json" \| "form" \| "multipart"`, the values of `accept`.                             |
+| `MiddlewareArgs`           | What a middleware function receives.                                                   |
+| `HandlerArgs`              | What a handler receives: the middleware arguments plus `query`, `params` and `body`.   |
+| `ResponseState`            | `res`: `{ status: number; headers: Headers }`.                                         |
+| `MitionErrorOptions`       | The `options` argument of `MitionError`.                                               |
+| `ValidationIssue`          | One entry of a validation error's `issues`: `{ source?, path, message }`.              |
+| `HonoLikeContext`          | The part of Hono's `Context` a route reads, so Hono isn't a dependency.                |
+| `StandardSchemaV1`         | The Standard Schema interface.                                                         |
+| `DEFAULT_SECURITY_HEADERS` | The default security headers (a value, not a type).                                    |
+| `DEFAULT_LIMITS`           | The default limits (a value, not a type).                                              |
 
 ## mitionjs/client
 
-| Export                         | Description                                                   |
-| ------------------------------ | ------------------------------------------------------------- |
-| `call<typeof R>(url, options)` | Sends a typed request. See [Typed client](/docs/client).      |
-| `MitionClientError`            | Thrown by `call()` when the response status isn't 2xx.        |
-| `InferInput`, `InferOutput`    | The same types as above.                                      |
-| `Jsonify<T>`                   | The type `T` becomes after `JSON.stringify` and `JSON.parse`. |
+| Export                                 | Description                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `call<typeof R>(url, options)`         | Sends a typed request. `options.method` is required. See [Typed client](/docs/client).      |
+| `MitionClientError`                    | Thrown by `call()` when the status isn't 2xx, or a success isn't JSON (`INVALID_RESPONSE`). |
+| `CallOptions<typeof R>`                | The options `call()` takes for a route.                                                     |
+| `HttpMethod`                           | The methods `call()` accepts: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`.   |
+| `InferInput`, `InferOutput`, `Jsonify` | The same types as above.                                                                    |

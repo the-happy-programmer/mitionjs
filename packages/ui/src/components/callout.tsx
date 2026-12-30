@@ -4,11 +4,11 @@ import { CALLOUT_ICONS } from "../constants/callout";
 import type { CalloutProps } from "../types";
 
 const calloutVariants = cva(
-  "my-6 flex gap-3 rounded-lg border px-4 py-3 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
+  "my-6 flex gap-3 border px-4 py-3 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       kind: {
-        note: "border-primary/25 bg-primary/5 [&_svg]:text-primary",
+        note: "border-primary/25 bg-primary/5 [&_svg]:text-link",
         security: "border-success/30 bg-success/5 [&_svg]:text-success",
         warning: "border-warning/30 bg-warning/5 [&_svg]:text-warning",
       },

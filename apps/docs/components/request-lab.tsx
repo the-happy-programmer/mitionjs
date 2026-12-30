@@ -2,7 +2,6 @@
 
 import { Check, Minus, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "@repo/ui/components/button";
 import { cn } from "@repo/ui/lib/utils";
 import { STAGE_STATE_LABEL, STATUS_TEXT, STEP_MS } from "@/constants/lab-display";
 import type {
@@ -17,7 +16,7 @@ import type {
 const panel = "grid content-start gap-4 p-5 sm:p-6";
 const panelTitle = "text-sm font-medium";
 const codeBox =
-  "overflow-x-auto rounded-md border bg-muted/40 px-3.5 py-3 font-mono text-[0.8125rem] leading-6 [&_pre]:whitespace-pre-wrap [&_pre]:break-all";
+  "overflow-x-auto border bg-muted/40 px-3.5 py-3 font-mono text-[0.8125rem] leading-6 [&_pre]:whitespace-pre-wrap [&_pre]:break-all";
 
 function HeaderList({ headers }: HeaderListProps) {
   return (
@@ -33,7 +32,7 @@ function HeaderList({ headers }: HeaderListProps) {
 }
 
 function StageMarker({ state }: StageMarkerProps) {
-  const base = "relative z-10 grid size-5 place-items-center rounded-full border bg-card [&_svg]:size-3";
+  const base = "relative z-10 grid size-5 place-items-center border bg-background [&_svg]:size-3";
   if (state === "passed")
     return (
       <span className={cn(base, "border-success bg-success text-background")}>
@@ -112,27 +111,38 @@ export function RequestLab({ items, stages }: RequestLabProps) {
   const accepted = item.stoppedAt === null;
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card text-card-foreground">
+    <div>
+      {/* One cell per request, sharing lines. Wide screens fit them all on one row. */}
       <div
-        className="flex flex-wrap gap-2 border-b p-3 sm:p-4"
+        className="grid grid-cols-2 gap-px border-b bg-border sm:grid-cols-3 lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr"
         role="radiogroup"
         aria-label="Request to send"
       >
         {items.map((option) => {
           const selected = option.id === selectedId;
           return (
-            <Button
+            <button
               key={option.id}
               type="button"
               role="radio"
               aria-checked={selected}
-              variant={selected ? "default" : "outline"}
+              className={cn(
+                "flex items-center gap-2.5 bg-background px-4 py-3.5 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5",
+                selected
+                  ? "bg-muted font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-muted/40 hover:text-foreground",
+              )}
               onClick={() => {
                 if (!selected) send(option);
               }}
             >
+              {/* A square radio: filled when chosen. */}
+              <span
+                aria-hidden="true"
+                className={cn("size-2 shrink-0 border border-current", selected && "bg-current")}
+              />
               {option.label}
-            </Button>
+            </button>
           );
         })}
       </div>
@@ -142,7 +152,7 @@ export function RequestLab({ items, stages }: RequestLabProps) {
           <h3 className={panelTitle}>Request</h3>
           <p className="text-sm leading-relaxed text-muted-foreground">{item.summary}</p>
           <p className="font-mono text-sm">
-            <span className="font-medium text-primary">{item.request.method}</span> {item.request.path}
+            <span className="font-medium text-link">{item.request.method}</span> {item.request.path}
           </p>
           <HeaderList headers={item.request.headers} />
           {/* eslint-disable-next-line react/no-danger -- Shiki output highlighted on the server at build time */}
@@ -186,7 +196,7 @@ export function RequestLab({ items, stages }: RequestLabProps) {
               <p
                 key={item.id}
                 className={cn(
-                  "grid -rotate-[5deg] rounded-md border-2 px-2.5 py-1 text-center motion-safe:animate-[stamp_260ms_cubic-bezier(0.2,0.9,0.3,1.2)_both]",
+                  "grid -rotate-[5deg] border-2 px-2.5 py-1 text-center motion-safe:animate-[stamp_260ms_cubic-bezier(0.2,0.9,0.3,1.2)_both]",
                   accepted ? "border-success text-success" : "border-destructive text-destructive",
                 )}
               >
