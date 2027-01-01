@@ -14,9 +14,10 @@ const api = mition({ headers: { "x-api-version": "2" } }); // every route
 
 export const GET = api
   .headers({ "cache-control": "public, max-age=300" }) // this route
-  .handle(({ res }) => {
-    res.headers.set("x-request-id", crypto.randomUUID()); // this response
-    return data;
+  .handle(async ({ res }) => {
+    const { posts, total } = await db.posts.list();
+    res.headers.set("x-total-count", String(total)); // this response
+    return posts;
   });
 ```
 
@@ -25,10 +26,13 @@ When the same header is set at several levels, the most specific one wins:
 1. The security headers mitionjs adds by default
 2. `headers` in `mition()`
 3. `.headers()` on the route
-4. `res.headers` in middleware or the handler
-5. Headers on a `Response` you return yourself
+4. `res.headers` in middleware, wrappers or the handler
+5. `headers` on a `MitionError` you throw
+6. Headers on a `Response` you return yourself, or from `onError`
 
 `set-cookie` is the exception: every value is kept, so cookies from different levels are all sent.
+
+To send a request ID on every response, errors included, use [`requestId()`](/docs/protection#request-ids).
 
 ## Security headers
 
@@ -73,3 +77,5 @@ api.use(async ({ request }) => {
   return { client };
 });
 ```
+
+For `Authorization: Bearer` tokens, [`bearer()`](/docs/protection#bearer-tokens) parses the header strictly and sends the right `WWW-Authenticate` challenge. To check one shared secret, compare it with [`safeEqual()`](/docs/protection#comparing-secrets), not `===`.

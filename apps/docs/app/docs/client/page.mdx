@@ -88,3 +88,5 @@ try {
 | `code`    | The error code, such as `NOT_FOUND`.       |
 | `message` | The error message.                         |
 | `details` | The error details, if the server sent any. |
+
+A network error, such as a dropped connection, isn't a `MitionClientError`: `fetch`'s own error propagates. The request may or may not have run, so retry only requests that are safe to repeat. To make a `POST` safe to retry, send an [idempotency key](/docs/protection#idempotency-keys).

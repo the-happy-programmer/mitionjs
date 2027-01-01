@@ -129,4 +129,4 @@ See [Abuse protection](/docs/protection) for how each one behaves.
 
 Types: `RateLimitOptions`, `InFlightOptions`, `IdempotencyOptions`, `BearerOptions`, `RequestIdOptions`, `MemoryStoreOptions`, `KeyFunction`, the store interfaces `RateLimitStore`, `InFlightStore` and `IdempotencyStore`, and the values they pass: `RateLimitResult`, `IdempotencyRecord` and `StoredResponse`.
 
-When a store fails, the protection refuses the request with `503` `PROTECTION_UNAVAILABLE`, and the store's error reaches `onError` as `cause`.
+When a store fails, the protection refuses the request with `503` `PROTECTION_UNAVAILABLE`, and the store's error reaches `onError` as `cause`. Every error code they send is listed in [Errors](/docs/errors#abuse-protection-errors).

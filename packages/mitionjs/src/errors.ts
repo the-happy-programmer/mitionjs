@@ -37,11 +37,21 @@ export class MitionError extends Error {
 
   /** The body sent to the client. Unexposed errors only reveal their code. */
   toJSON(): ErrorBody {
-    if (!this.expose) return { error: { code: this.code, message: humanize(this.code) } };
-    return this.details === undefined
-      ? { error: { code: this.code, message: this.message } }
-      : { error: { code: this.code, message: this.message, details: this.details } };
+    return errorBody(this);
   }
+}
+
+/**
+ * The body sent to the client for an error, as a new object built from its
+ * public fields only. Responses are built from this rather than from the
+ * error itself, so the Error (its stack and cause) can never be serialised.
+ */
+export function errorBody(error: MitionError): ErrorBody {
+  const { code } = error;
+  if (!error.expose) return { error: { code, message: humanize(code) } };
+  return error.details === undefined
+    ? { error: { code, message: error.message } }
+    : { error: { code, message: error.message, details: error.details } };
 }
 
 /**

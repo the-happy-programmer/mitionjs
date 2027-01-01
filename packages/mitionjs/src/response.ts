@@ -1,6 +1,6 @@
 import { JSON_HEADERS, NULL_BODY_STATUSES } from "./constants.js";
 import { mergeHeaders } from "./headers.js";
-import { toMitionError, type MitionError } from "./errors.js";
+import { errorBody, toMitionError, type MitionError } from "./errors.js";
 import type { ResponseState } from "./types.js";
 
 /**
@@ -40,11 +40,17 @@ export function createResponder(routeHeaders: Headers) {
     /** Sends the default error body. */
     error: (error: MitionError, res: ResponseState) => {
       try {
-        return respond(error.status, JSON.stringify(error), res.headers, error.headers, JSON_HEADERS);
+        return respond(
+          error.status,
+          JSON.stringify(errorBody(error)),
+          res.headers,
+          error.headers,
+          JSON_HEADERS,
+        );
       } catch {
         // The error can't be sent as it is (details that aren't JSON, invalid
         // headers). onError has already seen it, so a generic 500 is safe.
-        return respond(500, JSON.stringify(toMitionError(undefined)), res.headers, JSON_HEADERS);
+        return respond(500, JSON.stringify(errorBody(toMitionError(undefined))), res.headers, JSON_HEADERS);
       }
     },
   };

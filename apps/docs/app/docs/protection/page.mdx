@@ -66,6 +66,7 @@ export const POST = authed
 | The same key while the first is still running | `409` `IDEMPOTENCY_KEY_IN_PROGRESS`, with `Retry-After: 1`.         |
 | The same key with a different body or path    | `422` `IDEMPOTENCY_KEY_REUSED`.                                     |
 | No key                                        | `400` `IDEMPOTENCY_KEY_REQUIRED`, unless `required: false`.         |
+| A malformed key                               | `400` `IDEMPOTENCY_KEY_INVALID`.                                    |
 
 Keys only match within one `scope`, so a client can never receive someone else's saved response. A replay carries the saved status, body and content type only, never the first response's cookies.
 
@@ -82,7 +83,26 @@ To tell requests apart, the wrapper hashes the method, path, query and body. It 
 | `name`        | `"idempotency"` | Names these keys in a shared store.                      |
 | `store`       | in-memory       | Where keys are kept.                                     |
 
-Clients generate a new key, such as `crypto.randomUUID()`, for each action and reuse it only when retrying that action. A key is 1 to 255 visible ASCII characters.
+Clients generate a new key, such as `crypto.randomUUID()`, for each action and reuse it only when retrying that action. A key is 1 to 255 visible ASCII characters. With the [typed client](/docs/client):
+
+```ts
+import { call, MitionClientError, type InferInput } from "mitionjs/client";
+import type { POST } from "@/app/api/charges/route";
+
+export async function createCharge(body: InferInput<typeof POST>["body"]) {
+  const key = crypto.randomUUID(); // a new key for each charge, reused only to retry it
+  const send = () =>
+    call<typeof POST>("/api/charges", { method: "POST", headers: { "idempotency-key": key }, body });
+  try {
+    return await send();
+  } catch (error) {
+    // The server answered, so the outcome is known: don't retry.
+    if (error instanceof MitionClientError) throw error;
+    // The connection failed, so the charge may have run. The same key makes a retry safe.
+    return send();
+  }
+}
+```
 
 ## Bearer tokens
 

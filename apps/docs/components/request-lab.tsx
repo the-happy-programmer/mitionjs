@@ -112,9 +112,9 @@ export function RequestLab({ items, stages }: RequestLabProps) {
 
   return (
     <div>
-      {/* One cell per request, sharing lines. Wide screens fit them all on one row. */}
+      {/* One cell per request, sharing lines: rows of two, or of four on wider screens, so no cell is left empty. */}
       <div
-        className="grid grid-cols-2 gap-px border-b bg-border sm:grid-cols-3 lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr"
+        className="grid grid-cols-2 gap-px border-b bg-border sm:grid-cols-4"
         role="radiogroup"
         aria-label="Request to send"
       >

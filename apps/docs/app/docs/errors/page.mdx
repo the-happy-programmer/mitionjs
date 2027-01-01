@@ -111,3 +111,20 @@ Security headers are still added to that response. If `onError` itself throws, m
 | 415    | `UNSUPPORTED_MEDIA_TYPE`   | The content type isn't accepted.                                              |
 | 500    | `OUTPUT_VALIDATION_FAILED` | The handler returned data the output schema rejected.                         |
 | 500    | `INTERNAL_SERVER_ERROR`    | Anything thrown that isn't a `MitionError`.                                   |
+
+## Abuse protection errors
+
+The middleware in [`mitionjs/protect`](/docs/protection) sends these:
+
+| Status | Code                          | When                                                                                            |
+| ------ | ----------------------------- | ----------------------------------------------------------------------------------------------- |
+| 400    | `IDEMPOTENCY_KEY_REQUIRED`    | An unsafe request to an `idempotency()` route has no `Idempotency-Key` header.                  |
+| 400    | `IDEMPOTENCY_KEY_INVALID`     | The `Idempotency-Key` isn't 1 to 255 visible ASCII characters.                                  |
+| 401    | `UNAUTHORIZED`                | `bearer()` found no token, a malformed one, or one that `verify` rejected.                      |
+| 409    | `IDEMPOTENCY_KEY_IN_PROGRESS` | A request with the same key is still running.                                                   |
+| 422    | `IDEMPOTENCY_KEY_REUSED`      | The key was already used for a different request.                                               |
+| 429    | `TOO_MANY_REQUESTS`           | The client is over a `rateLimit()`, or already running as many requests as `inFlight()` allows. |
+| 503    | `PROTECTION_UNAVAILABLE`      | A protection's store failed. The store's error reaches `onError` as `cause`.                    |
+| 504    | `GATEWAY_TIMEOUT`             | The route took longer than `timeout()` allows.                                                  |
+
+The `503` and `504` are server errors, so clients get only their code.

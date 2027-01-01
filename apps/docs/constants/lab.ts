@@ -4,14 +4,17 @@ import type { Scenario, Stage, StageId } from "@/types/lab";
 
 export const LAB_BASE_URL = "https://api.example.com";
 export const LAB_USER_ID = "u_1";
-export const LAB_PATH = `/api/users/${LAB_USER_ID}`;
+export const LAB_OTHER_USER_ID = "u_2";
+export const LAB_USERS_PATH = "/api/users";
 export const LAB_METHOD = "PATCH";
+/** Most times a scenario with `untilRefused` is sent, so a route that never refuses can't loop the build. */
+export const LAB_MAX_SENDS = 100;
 
 /** The example route's file, read and shown on the home page, and the import path readers should see. */
 export const LAB_ROUTE_FILE = "lib/lab/route.ts";
 export const LAB_DB_IMPORT = { actual: 'from "./db"', shown: 'from "@/lib/db"' };
 
-export const DEMO_TOKEN = "Bearer demo-token";
+export const DEMO_TOKEN = "demo-token";
 export const DEMO_SESSIONS: ReadonlyMap<string, { id: string }> = new Map([
   [DEMO_TOKEN, { id: LAB_USER_ID }],
 ]);
@@ -19,7 +22,7 @@ export const DEMO_PASSWORD_HASH = "$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aG
 
 export const STAGES: Stage[] = [
   { id: "origin", name: "Origin check", detail: "Refuses cross-site POST, PUT, PATCH and DELETE." },
-  { id: "middleware", name: "Your middleware", detail: "Auth runs before the body is read." },
+  { id: "middleware", name: "Your middleware", detail: "Auth and rate limits run before the body is read." },
   { id: "limits", name: "Body limits", detail: "Caps size, depth and keys. Drops prototype keys." },
   { id: "input", name: "Input schema", detail: "Validates params and body." },
   { id: "handler", name: "Handler", detail: "Your code, with typed input." },
@@ -30,6 +33,7 @@ export const STAGES: Stage[] = [
 export const ERROR_STAGES: Readonly<Record<string, StageId>> = {
   CSRF_REJECTED: "origin",
   UNAUTHORIZED: "middleware",
+  TOO_MANY_REQUESTS: "middleware",
   PAYLOAD_TOO_LARGE: "limits",
   PAYLOAD_TOO_COMPLEX: "limits",
   INVALID_JSON: "limits",
@@ -42,6 +46,10 @@ export const ERROR_STAGES: Readonly<Record<string, StageId>> = {
 export const SHOWN_RESPONSE_HEADERS = [
   "content-type",
   "x-api-version",
+  "www-authenticate",
+  "retry-after",
+  "ratelimit-policy",
+  "ratelimit",
   "x-content-type-options",
   "cache-control",
   "content-security-policy",
@@ -49,7 +57,7 @@ export const SHOWN_RESPONSE_HEADERS = [
 
 const JSON_TYPE = { "content-type": "application/json" };
 const SAME_ORIGIN = { origin: LAB_BASE_URL };
-const SIGNED_IN = { authorization: DEMO_TOKEN };
+const SIGNED_IN = { authorization: `Bearer ${DEMO_TOKEN}` };
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -100,5 +108,22 @@ export const SCENARIOS: Scenario[] = [
     summary: "An empty name, which the schema doesn't allow.",
     headers: { ...SAME_ORIGIN, ...SIGNED_IN, ...JSON_TYPE },
     body: JSON.stringify({ name: "   " }),
+  },
+  {
+    id: "other-user",
+    label: "Someone else",
+    summary: "A signed-in user tries to rename another user.",
+    userId: LAB_OTHER_USER_ID,
+    headers: { ...SAME_ORIGIN, ...SIGNED_IN, ...JSON_TYPE },
+    body: JSON.stringify({ name: "Mallory" }),
+  },
+  // Last: it uses up the user's rate limit, so any signed-in request after it would get a 429 too.
+  {
+    id: "rate-limit",
+    label: "Too many requests",
+    summary: "A script resends the same update until the rate limit refuses it.",
+    headers: { ...SAME_ORIGIN, ...SIGNED_IN, ...JSON_TYPE },
+    body: JSON.stringify({ name: "Ada" }),
+    untilRefused: true,
   },
 ];
