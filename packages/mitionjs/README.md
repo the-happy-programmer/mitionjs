@@ -191,6 +191,23 @@ export const expensive = authed
 
 Keys have no default: key by something the client can't forge, such as the user's id. Stores are in memory by default and pluggable (`RateLimitStore`, `InFlightStore`, `IdempotencyStore`). When a store fails, the request gets `503` `PROTECTION_UNAVAILABLE`, unless a rate limit sets `failOpen: true`. See the [docs](https://mitionjs.vercel.app/docs/protection).
 
+### Idempotency keys
+
+A client retrying a `POST` after a network error can't tell whether the first attempt ran. With `idempotency()` it sends an `Idempotency-Key` header (1 to 255 visible ASCII characters), and the route runs once per key:
+
+| The request                                   | The answer                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------- |
+| A new key                                     | The route runs, and its response is saved.                          |
+| The same key and the same request             | The saved response, with `Idempotent-Replayed: true`. Nothing runs. |
+| The same key while the first is still running | `409` `IDEMPOTENCY_KEY_IN_PROGRESS`, with `Retry-After: 1`.         |
+| The same key with a different body or path    | `422` `IDEMPOTENCY_KEY_REUSED`.                                     |
+| No key                                        | `400` `IDEMPOTENCY_KEY_REQUIRED`, unless `required: false`.         |
+| A malformed key                               | `400` `IDEMPOTENCY_KEY_INVALID`.                                    |
+
+Server errors and `429`s aren't saved, so a retry after one runs again. A replay carries the saved status, body and content type, never cookies. Options: `required` (default `true`; set `false` while older clients still send no key), `ttlMs` (24 hours), `maxBodySize` (1 MiB, the largest body hashed: match the route's `bodySize`), `name` and `store`.
+
+Clients make a new key, such as `crypto.randomUUID()`, for each action, and reuse it only to retry that same action. A key reused for an edited request gets a `422`.
+
 ## Contributing
 
 mitionjs is open source. Issues and pull requests are welcome on [GitHub](https://github.com/the-happy-programmer/mitionjs); see the [contributing guide](https://github.com/the-happy-programmer/mitionjs/blob/main/CONTRIBUTING.md). Report vulnerabilities privately, as described in the [security policy](https://github.com/the-happy-programmer/mitionjs/blob/main/SECURITY.md).
