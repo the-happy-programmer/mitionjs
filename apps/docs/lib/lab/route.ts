@@ -1,14 +1,18 @@
 import { mition, MitionError } from "mitionjs";
+import { bearer, rateLimit } from "mitionjs/protect";
 import { z } from "zod";
 import { db } from "./db";
 
 const api = mition({ headers: { "x-api-version": "1" } });
 
-const authed = api.use(async ({ request }) => {
-  const user = await db.sessions.findUser(request.headers.get("authorization"));
-  if (!user) throw new MitionError(401);
-  return { user };
-});
+const authed = api
+  .use(
+    bearer(async (token) => {
+      const user = await db.sessions.findUser(token);
+      return user && { user };
+    }),
+  )
+  .use(rateLimit({ key: ({ ctx }) => ctx.user.id, limit: 10, windowMs: 60_000, store: db.rateLimits }));
 
 export const PATCH = authed
   .params(z.object({ id: z.string() }))

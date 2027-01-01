@@ -26,26 +26,15 @@ async function rawParams(input: Request | HonoLikeContext, context: unknown): Pr
   return (context as { params?: unknown } | undefined)?.params;
 }
 
-/** Runs middleware in order. Returns the built ctx, or a Response if one answered early. */
-async function runMiddleware(
-  def: RouteDefinition,
-  request: Request,
-  meta: object,
-  res: ResponseState,
-): Promise<object | Response> {
-  let ctx: object = {};
-  for (const middleware of def.middlewares) {
-    const result = await middleware({ request, ctx, meta, res });
-    if (result instanceof Response) return result;
-    if (result === null || typeof result !== "object") continue;
-    // Merging copies own fields only, so a class instance would lose its methods.
-    const prototype: unknown = Object.getPrototypeOf(result);
-    if (prototype !== Object.prototype && prototype !== null) {
-      throw new TypeError("Middleware must return a plain object");
-    }
-    ctx = { ...ctx, ...result };
+/** Adds what a middleware returned to `ctx`. Anything but an object adds nothing. */
+function addToCtx(ctx: object, result: unknown): object {
+  if (result === null || typeof result !== "object") return ctx;
+  // Merging copies own fields only, so a class instance would lose its methods.
+  const prototype: unknown = Object.getPrototypeOf(result);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError("Middleware must return a plain object");
   }
-  return ctx;
+  return { ...ctx, ...result };
 }
 
 /**
@@ -98,8 +87,9 @@ async function customErrorResponse(
 
 /**
  * Creates the request handler for a finished route. Checks run in a fixed
- * order: CSRF, middleware, body limits and input validation, the handler,
- * then output validation. Nothing reads the body before middleware has run.
+ * order: CSRF, middleware and wrappers, body limits and input validation, the
+ * handler, then output validation. Nothing reads the body before every
+ * middleware has run.
  */
 export function createRoute(def: RouteDefinition, handler: AnyHandler) {
   const respond = createResponder(mergeHeaders(new Headers(def.options.headers), def.headers));
@@ -110,23 +100,41 @@ export function createRoute(def: RouteDefinition, handler: AnyHandler) {
     // A copy per request, so a middleware changing meta can't affect later requests.
     const meta = { ...def.meta };
 
-    try {
-      if (def.options.csrf) checkCsrf(request, def.options.csrf);
-
-      const ctx = await runMiddleware(def, request, meta, res);
-      if (ctx instanceof Response) return respond.passThrough(ctx, res);
-
-      const routeInput = await readInput(def, request, input, context);
-      const result = await handler({ request, ctx, meta, res, ...routeInput });
-      if (result instanceof Response) return respond.passThrough(result, res);
-
-      return respond.json(def.output ? await validateOutput(def.output, result) : result, res);
-    } catch (thrown) {
+    /** Turns anything thrown into the response the client gets. */
+    const fail = async (thrown: unknown): Promise<Response> => {
       if (thrown instanceof Response) return respond.passThrough(thrown, res);
       if (isFrameworkError(thrown)) throw thrown;
       const error = toMitionError(thrown);
       const custom = await customErrorResponse(def.options.onError, error, request);
       return custom ? respond.passThrough(custom, res, error.headers) : respond.error(error, res);
+    };
+
+    /** Runs step `index` and everything after it, ending with the handler. */
+    const run = async (index: number, ctx: object): Promise<Response> => {
+      const step = def.steps[index];
+      if (step === undefined) {
+        const routeInput = await readInput(def, request, input, context);
+        const result = await handler({ request, ctx, meta, res, ...routeInput });
+        if (result instanceof Response) return respond.passThrough(result, res);
+        return respond.json(def.output ? await validateOutput(def.output, result) : result, res);
+      }
+      if (typeof step === "function") {
+        const result = await step({ request, ctx, meta, res });
+        if (result instanceof Response) return respond.passThrough(result, res);
+        return run(index + 1, addToCtx(ctx, result));
+      }
+      // Downstream errors become responses here, so a wrapper always gets one back.
+      const next = (addition: object | undefined) => run(index + 1, addToCtx(ctx, addition)).catch(fail);
+      const response: unknown = await step.wrap({ request, ctx, meta, res, next });
+      if (!(response instanceof Response)) throw new TypeError("A wrapper must return a Response");
+      return respond.passThrough(response, res);
+    };
+
+    try {
+      if (def.options.csrf) checkCsrf(request, def.options.csrf);
+      return await run(0, {});
+    } catch (thrown) {
+      return fail(thrown);
     }
   };
 }

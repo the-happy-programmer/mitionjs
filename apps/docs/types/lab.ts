@@ -21,6 +21,10 @@ export interface Scenario {
   body: string;
   /** Shown instead of `body` when the real body is too big to display. */
   bodyPreview?: string;
+  /** The user whose profile the request changes. Default the signed-in user. */
+  userId?: string;
+  /** Send the request again until it is refused, and show that response. */
+  untilRefused?: boolean;
   notes?: StageNotes;
 }
 

@@ -22,11 +22,11 @@ export const FEATURES: Feature[] = [
   },
   {
     title: "Middleware you write once",
-    body: "Build a base with auth, headers and error handling, then reuse it in every route.",
+    body: "Build a base with auth, headers and error handling, then reuse it in every route. Throw errors with your own codes, or reshape them all in one place.",
   },
   {
-    title: "Your headers, your errors",
-    body: "Set headers for every route, one route or one response. Throw errors with your own codes, or reshape them all in one place.",
+    title: "Abuse protection",
+    body: "Rate limits, concurrency limits, idempotency keys and timeouts from mitionjs/protect. If their store can't answer, they refuse the request.",
   },
   {
     title: "Forms and files",

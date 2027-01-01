@@ -19,4 +19,6 @@ export type {
   SecurityHeaderOptions,
   StandardSchemaV1,
   ValidationIssue,
+  WrapArgs,
+  Wrapper,
 } from "./types.js";

@@ -5,15 +5,16 @@ import {
   ERROR_STAGES,
   LAB_BASE_URL,
   LAB_DB_IMPORT,
+  LAB_MAX_SENDS,
   LAB_METHOD,
-  LAB_PATH,
   LAB_ROUTE_FILE,
   LAB_USER_ID,
+  LAB_USERS_PATH,
   SCENARIOS,
   SHOWN_RESPONSE_HEADERS,
 } from "@/constants/lab";
 import type { LabResult, Scenario, StageId, StageNotes } from "@/types/lab";
-import { db } from "./db";
+import { db, resetLab } from "./db";
 import { PATCH } from "./route";
 
 /**
@@ -53,13 +54,28 @@ function pickHeaders(headers: Headers): [string, string][] {
   });
 }
 
-async function run(scenario: Scenario): Promise<LabResult> {
-  const request = new Request(LAB_BASE_URL + LAB_PATH, {
+function send(scenario: Scenario, userId: string, path: string): Promise<Response> {
+  const request = new Request(LAB_BASE_URL + path, {
     method: LAB_METHOD,
     headers: scenario.headers,
     body: scenario.body,
   });
-  const response = await PATCH(request, { params: Promise.resolve({ id: LAB_USER_ID }) });
+  return PATCH(request, { params: Promise.resolve({ id: userId }) });
+}
+
+/** Sends a scenario once, or again and again until it is refused when it asks for that. */
+async function sendScenario(scenario: Scenario, userId: string, path: string): Promise<Response> {
+  let response = await send(scenario, userId, path);
+  for (let sent = 1; scenario.untilRefused && response.ok && sent < LAB_MAX_SENDS; sent++) {
+    response = await send(scenario, userId, path);
+  }
+  return response;
+}
+
+async function run(scenario: Scenario): Promise<LabResult> {
+  const userId = scenario.userId ?? LAB_USER_ID;
+  const path = `${LAB_USERS_PATH}/${userId}`;
+  const response = await sendScenario(scenario, userId, path);
   const text = await response.text();
   const body: unknown = text ? JSON.parse(text) : undefined;
   const errorCode = errorCodeOf(body);
@@ -74,7 +90,7 @@ async function run(scenario: Scenario): Promise<LabResult> {
     summary: scenario.summary,
     request: {
       method: LAB_METHOD,
-      path: LAB_PATH,
+      path,
       headers: Object.entries(scenario.headers),
       body: scenario.bodyPreview ?? displayBody(scenario.body),
     },
@@ -89,8 +105,12 @@ async function run(scenario: Scenario): Promise<LabResult> {
   };
 }
 
-/** Sends every scenario to the example route, one at a time so each reads its own stored record. */
+/**
+ * Sends every scenario to the example route, one at a time and in order, so
+ * each reads its own stored record and the rate limit counts them in turn.
+ */
 export async function runLab(): Promise<LabResult[]> {
+  resetLab();
   const results: LabResult[] = [];
   for (const scenario of SCENARIOS) results.push(await run(scenario));
   return results;

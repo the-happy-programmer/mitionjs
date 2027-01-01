@@ -7,6 +7,7 @@ Type-safe, secure-by-default API routes and form handling for **Next.js**, **Hon
 - **Write middleware once**: build a base with your auth, headers and error handling, then reuse it for every route.
 - **Typed end to end**: handler input comes from your schemas, and `call()` on the client knows each route's input and JSON output.
 - **Secure by default**: CSRF protection, body size limits, prototype-pollution stripping, depth and key limits, locked-down response headers, output filtering, and errors that never leak internals.
+- **Abuse protection**: rate limits, concurrency limits, idempotency keys, strict bearer auth, request IDs and timeouts in `mitionjs/protect`.
 
 ```bash
 npm i mitionjs
@@ -110,6 +111,7 @@ Every method returns a new builder, so shared bases are never changed by the rou
 | Method             | Description                                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `.use(fn)`         | Middleware: return an object to extend `ctx`, return a `Response` to answer early, or throw a `MitionError`.             |
+| `.wrap(fn)`        | Middleware around the rest of the route: `next(addition?)` runs it and resolves to the final `Response`. Return that.    |
 | `.meta(obj)`       | Metadata middleware can read through `meta`.                                                                             |
 | `.headers(init)`   | Headers for this route's responses.                                                                                      |
 | `.limits(partial)` | Request limits for this route.                                                                                           |
@@ -122,6 +124,8 @@ Every method returns a new builder, so shared bases are never changed by the rou
 Handlers and middleware receive `{ request, ctx, meta, res }`, and handlers also receive `{ query, params, body }`. Set `res.status` or `res.headers` (for example `res.headers.append("set-cookie", ...)`) to shape the response. With `res.status` set to 204, 205 or 304, no body is sent.
 
 Middleware must return a plain object (wrap a class instance: `{ session }`) and must not read the request body: read `request.clone()` instead. Each request gets its own copy of `meta`.
+
+Wrappers (`.wrap()`) run in order with `.use()` middleware. Use them for work after the handler: releasing a lock, or running the handler inside an `AsyncLocalStorage` scope. Call `next()` once, set `res` headers before calling it, and pass it an object to add to `ctx` (`.wrap<{ id: string }>(({ next }) => next({ id }))`). Errors downstream arrive as responses, so `next()` doesn't throw for them.
 
 ### Errors
 
@@ -150,7 +154,42 @@ A thrown `Response` is sent like a returned one. Next.js `redirect()` and `notFo
 | Content sniffing, framing | Sends `nosniff`, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and CORP `same-origin`. |
 | Content-type confusion    | Accepts only the configured body types; anything else gets a 415.                                                                                     |
 
-Requests with neither `Origin` nor `Sec-Fetch-Site` (servers, CLIs, webhooks) pass the CSRF check, because they cannot carry a victim's browser cookies. CORS and rate limiting depend on your deployment, so write them as a `.use()` middleware.
+Requests with neither `Origin` nor `Sec-Fetch-Site` (servers, CLIs, webhooks) pass the CSRF check, because they cannot carry a victim's browser cookies. CORS depends on your deployment, so write it as a `.use()` middleware.
+
+## Abuse protection
+
+`mitionjs/protect` is a separate entry point (under 4 KB gzipped if you import all of it), for public APIs that clients call in loops, in parallel or with retries.
+
+```ts
+import { bearer, idempotency, inFlight, rateLimit, requestId, timeout } from "mitionjs/protect";
+
+export const authed = mition()
+  .use(requestId())
+  .use(
+    bearer(async (token) => {
+      const session = await findSession(token);
+      return session && { user: session.user };
+    }),
+  );
+
+export const expensive = authed
+  .use(rateLimit({ key: ({ ctx }) => ctx.user.id, limit: 30, windowMs: 60_000 }))
+  .wrap(timeout(15_000))
+  .wrap(inFlight({ key: ({ ctx }) => ctx.user.id, max: 2 }))
+  .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id }));
+```
+
+| Export                                | What it does                                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rateLimit({ key, limit, windowMs })` | Sliding-window limit per key. `429` + `Retry-After`, and `RateLimit` headers on every response.                                                                    |
+| `inFlight({ key, max })`              | At most `max` requests per key at once. Extras get `429` straight away.                                                                                            |
+| `idempotency({ scope })`              | Runs each `POST`/`PUT`/`PATCH`/`DELETE` once per `Idempotency-Key`; repeats get the saved response. `409` while running, `422` for a key reused with another body. |
+| `bearer(verify)`                      | Strict `Authorization: Bearer` parsing, `401` + `WWW-Authenticate`; `verify`'s result goes into `ctx`.                                                             |
+| `safeEqual(a, b)`                     | Constant-time comparison for static secrets.                                                                                                                       |
+| `requestId()`                         | `X-Request-Id` on every response, `ctx.requestId`, and `getRequestId(request)` for `onError`.                                                                      |
+| `timeout(ms)`                         | `504` at the deadline; `ctx.signal` aborts then.                                                                                                                   |
+
+Keys have no default: key by something the client can't forge, such as the user's id. Stores are in memory by default and pluggable (`RateLimitStore`, `InFlightStore`, `IdempotencyStore`). When a store fails, the request gets `503` `PROTECTION_UNAVAILABLE`, unless a rate limit sets `failOpen: true`. See the [docs](https://mitionjs.vercel.app/docs/protection).
 
 ## Contributing
 

@@ -34,7 +34,11 @@ async function readCached(cache: BodyCache | undefined, limit: number): Promise<
 }
 
 /** Reads the body as bytes, stopping as soon as the limit is passed, whatever Content-Length claims. */
-async function readBytes(request: Request, limit: number, cache: BodyCache | undefined): Promise<Uint8Array> {
+export async function readBytes(
+  request: Request,
+  limit: number,
+  cache: BodyCache | undefined,
+): Promise<Uint8Array> {
   const declared = request.headers.get("content-length");
   if (declared !== null && Number(declared) > limit) throw tooLarge();
   if (request.bodyUsed) return readCached(cache, limit);
@@ -51,8 +55,10 @@ async function readBytes(request: Request, limit: number, cache: BodyCache | und
   for (let read = await next(); !read.done; read = await next()) {
     size += read.value.byteLength;
     if (size > limit) {
-      // Cancelling can fail if the stream already errored; the request is refused either way.
-      await reader.cancel().catch(() => {});
+      // Not awaited: on a clone's stream, cancel only settles once the other
+      // copy is cancelled too. It can fail if the stream already errored; the
+      // request is refused either way.
+      void reader.cancel().catch(() => {});
       throw tooLarge();
     }
     chunks.push(read.value);

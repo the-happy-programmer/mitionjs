@@ -4,6 +4,7 @@
 // support. Build first (`pnpm build`), then e.g. `deno run scripts/runtime-smoke.mjs`.
 import { mition, MitionError } from "../dist/index.js";
 import { call } from "../dist/client.js";
+import { bearer, idempotency, rateLimit, requestId } from "../dist/protect/index.js";
 
 const BASE = "https://api.test";
 let failures = 0;
@@ -73,6 +74,26 @@ check("sends MitionError statuses", res.status === 404);
 const fetchPost = (input, init) => POST(new Request(new URL(String(input), BASE), init));
 const data = await call("/", { method: "POST", body: { name: "Lin" }, fetch: fetchPost });
 check("calls a route with the client", data.hello === "Lin");
+
+const PROTECTED = mition()
+  .use(requestId())
+  .use(bearer((token) => (token === "t0k3n" ? { user: "ada" } : null)))
+  .use(rateLimit({ key: ({ ctx }) => ctx.user, limit: 2, windowMs: 60_000 }))
+  .wrap(idempotency({ scope: ({ ctx }) => ctx.user }))
+  .handle(({ ctx }) => ({ user: ctx.user }));
+const protectedPost = () =>
+  PROTECTED(
+    new Request(`${BASE}/`, {
+      method: "POST",
+      headers: { authorization: "Bearer t0k3n", "idempotency-key": "k1" },
+    }),
+  );
+res = await protectedPost();
+check("protect: authenticates and sends a request ID", res.status === 200 && res.headers.has("x-request-id"));
+res = await protectedPost();
+check("protect: replays an idempotent retry", res.headers.get("idempotent-replayed") === "true");
+res = await protectedPost();
+check("protect: rate limits", res.status === 429);
 
 if (failures > 0) {
   console.log(`${failures} check(s) failed`);

@@ -27,13 +27,17 @@ export const PATCH = authed // your shared middleware
 The checks always run in this order, and a request stops at the first one it fails:
 
 1. **Origin check.** Cross-site `POST`, `PUT`, `PATCH` and `DELETE` requests are refused, which blocks CSRF.
-2. **Your middleware.** Authentication and anything else you add with `.use()`, before the body is read.
+2. **Your middleware.** Authentication, rate limits and anything else you add with `.use()` or `.wrap()`, before the body is read.
 3. **Body limits.** Size, nesting depth and key limits. Prototype-pollution keys are dropped.
 4. **Input schemas.** Query, params and body are validated with your schemas.
 5. **Your handler.** It receives typed, validated data.
 6. **Output schema.** The response is validated, and fields the schema doesn't list are removed.
 
 Every response gets locked-down security headers, plus any headers you add yourself.
+
+## Abuse protection
+
+A valid, signed-in client can still send too many requests, run too many at once or retry a payment twice. `mitionjs/protect` adds rate limits, concurrency limits, idempotency keys and timeouts for that, plus strict bearer-token parsing and request IDs. Each one is opt-in middleware you add to a base. See [Abuse protection](/docs/protection).
 
 ## Where it runs
 
@@ -43,7 +47,7 @@ mitionjs is built on the Fetch API standard (`Request` and `Response`), so one r
 - **Hono**, on any runtime Hono supports
 - **Bun**, **Deno**, **Cloudflare Workers** and Node, anywhere you handle a `Request`
 
-It has no dependencies and adds under 4 KB (gzipped) to your server. The client helper is under 1 KB.
+It has no dependencies and adds under 4 KB (gzipped) to your server. The client helper is under 1 KB. `mitionjs/protect` is a separate entry point that adds under 4 KB more, and only if you import it.
 
 ## Bring your own validator
 

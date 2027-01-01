@@ -23,6 +23,18 @@ pnpm test         # the package tests
 pnpm dev          # the docs site (builds the package first)
 ```
 
+### Trying a change in another app
+
+Build the package, then install it into your app from its folder:
+
+```bash
+pnpm --filter mitionjs build
+cd ../your-app
+npm install --install-links ../mitionjs/packages/mitionjs
+```
+
+`--install-links` copies the package instead of linking it. Next.js 16 with Turbopack doesn't resolve a linked package outside the app's folder ("Module not found: mitionjs"). Because it's a copy, reinstall after each rebuild. npm skips the copy when the version hasn't changed, so run `npm uninstall mitionjs` first.
+
 ## Repository layout
 
 | Path                                                   | What it is                                                        |

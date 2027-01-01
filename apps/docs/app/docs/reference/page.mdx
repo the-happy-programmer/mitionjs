@@ -2,12 +2,12 @@ import { docMetadata } from "@/lib/metadata";
 
 export const metadata = docMetadata(
   "/docs/reference",
-  "Every export of mitionjs and mitionjs/client: mition(), the builder methods, handler arguments, MitionError and call().",
+  "Every export of mitionjs, mitionjs/client and mitionjs/protect: mition(), the builder methods, handler arguments, MitionError, call() and the protections.",
 );
 
 # API reference
 
-Everything exported from `mitionjs` and `mitionjs/client`.
+Everything exported from `mitionjs`, `mitionjs/client` and `mitionjs/protect`.
 
 ## mition()
 
@@ -30,17 +30,18 @@ Creates a base. `Meta` describes the metadata routes can set with `.meta()`.
 
 Each method returns a new builder and leaves the one it was called on unchanged.
 
-| Method              | Description                                                   |
-| ------------------- | ------------------------------------------------------------- |
-| `.use(middleware)`  | Adds middleware. See [Middleware](/docs/middleware).          |
-| `.meta(meta)`       | Sets metadata for middleware to read.                         |
-| `.headers(headers)` | Adds headers to this route's responses.                       |
-| `.limits(limits)`   | Changes request limits for this route.                        |
-| `.query(schema)`    | Validates search params.                                      |
-| `.params(schema)`   | Validates path params.                                        |
-| `.body(schema)`     | Parses and validates the body.                                |
-| `.output(schema)`   | Validates and filters the handler's result.                   |
-| `.handle(handler)`  | Finishes the route and returns a handler for Next.js or Hono. |
+| Method              | Description                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `.use(middleware)`  | Adds middleware. See [Middleware](/docs/middleware).                                               |
+| `.wrap(wrapper)`    | Adds middleware that runs around the rest of the route. See [Wrappers](/docs/middleware#wrappers). |
+| `.meta(meta)`       | Sets metadata for middleware to read.                                                              |
+| `.headers(headers)` | Adds headers to this route's responses.                                                            |
+| `.limits(limits)`   | Changes request limits for this route.                                                             |
+| `.query(schema)`    | Validates search params.                                                                           |
+| `.params(schema)`   | Validates path params.                                                                             |
+| `.body(schema)`     | Parses and validates the body.                                                                     |
+| `.output(schema)`   | Validates and filters the handler's result.                                                        |
+| `.handle(handler)`  | Finishes the route and returns a handler for Next.js or Hono.                                      |
 
 ## Handler arguments
 
@@ -87,6 +88,8 @@ See [Errors](/docs/errors).
 | `Limits`                   | `{ bodySize, depth, keys }`.                                                           |
 | `BodyKind`                 | `"json" \| "form" \| "multipart"`, the values of `accept`.                             |
 | `MiddlewareArgs`           | What a middleware function receives.                                                   |
+| `WrapArgs`                 | What a wrapper receives: the middleware arguments plus `next`.                         |
+| `Wrapper`                  | The type of a wrapper passed to `.wrap()`.                                             |
 | `HandlerArgs`              | What a handler receives: the middleware arguments plus `query`, `params` and `body`.   |
 | `ResponseState`            | `res`: `{ status: number; headers: Headers }`.                                         |
 | `MitionErrorOptions`       | The `options` argument of `MitionError`.                                               |
@@ -105,3 +108,25 @@ See [Errors](/docs/errors).
 | `CallOptions<typeof R>`                | The options `call()` takes for a route.                                                     |
 | `HttpMethod`                           | The methods `call()` accepts: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`.   |
 | `InferInput`, `InferOutput`, `Jsonify` | The same types as above.                                                                    |
+
+## mitionjs/protect
+
+See [Abuse protection](/docs/protection) for how each one behaves.
+
+| Export                             | Use with  | Description                                                                            |
+| ---------------------------------- | --------- | -------------------------------------------------------------------------------------- |
+| `rateLimit(options)`               | `.use()`  | Requests per key per sliding window. `429` with `Retry-After` and `RateLimit` headers. |
+| `inFlight(options)`                | `.wrap()` | Requests per key running at once. `429` with `Retry-After: 1`.                         |
+| `idempotency(options)`             | `.wrap()` | Runs each unsafe request once per `Idempotency-Key` and replays the response.          |
+| `bearer(verify, options?)`         | `.use()`  | Strict `Authorization: Bearer` parsing. Adds what `verify` returns to `ctx`.           |
+| `safeEqual(a, b)`                  |           | Compares two secrets in constant time. Resolves to a `boolean`.                        |
+| `requestId(options?)`              | `.use()`  | Sends `X-Request-Id` and adds `ctx.requestId`.                                         |
+| `getRequestId(request)`            |           | The ID `requestId()` gave a request, for `onError`.                                    |
+| `timeout(ms)`                      | `.wrap()` | `504` after `ms`. Adds `ctx.signal`, which aborts at the deadline.                     |
+| `memoryRateLimitStore(options?)`   |           | The default rate-limit store. `{ maxKeys?, now? }`.                                    |
+| `memoryInFlightStore()`            |           | The default in-flight store.                                                           |
+| `memoryIdempotencyStore(options?)` |           | The default idempotency store. `{ maxKeys?, now? }`.                                   |
+
+Types: `RateLimitOptions`, `InFlightOptions`, `IdempotencyOptions`, `BearerOptions`, `RequestIdOptions`, `MemoryStoreOptions`, `KeyFunction`, the store interfaces `RateLimitStore`, `InFlightStore` and `IdempotencyStore`, and the values they pass: `RateLimitResult`, `IdempotencyRecord` and `StoredResponse`.
+
+When a store fails, the protection refuses the request with `503` `PROTECTION_UNAVAILABLE`, and the store's error reaches `onError` as `cause`. Every error code they send is listed in [Errors](/docs/errors#abuse-protection-errors).

@@ -81,6 +81,6 @@ Every response includes headers that stop browsers from sniffing JSON as HTML, f
 mitionjs protects the request layer. These depend on your app:
 
 - **Authentication and permissions.** Write them as middleware, once.
-- **Rate limiting.** It needs storage, such as Redis or KV. See the [rate-limit example](/docs/middleware#route-metadata).
+- **Rate limits, concurrency limits and idempotency keys.** They're opt-in, because they need a store and a key only you can choose. See [Abuse protection](/docs/protection).
 - **CORS**, when browsers on other origins need to read your API.
 - **Checking uploaded files' contents.** A file's type is what the browser claims.
