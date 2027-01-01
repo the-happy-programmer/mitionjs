@@ -122,6 +122,12 @@ export interface IdempotencyOptions<TCtx, TMeta> {
   ttlMs?: number;
   /** Largest body hashed into the request's fingerprint. Default the route default, 1 MiB. */
   maxBodySize?: number;
+  /**
+   * Largest response saved for replay. Default 1 MiB. A larger response, or an
+   * event stream, isn't saved: its key stays claimed until `ttlMs`, so retries
+   * get a 409 instead of running the request twice.
+   */
+  maxResponseSize?: number;
   /** Names these keys in the store. Default "idempotency". */
   name?: string;
   /** Where keys are kept. Default an in-memory store, for one server. */

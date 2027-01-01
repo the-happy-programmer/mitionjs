@@ -1,7 +1,9 @@
 import { MitionError } from "../errors.js";
 import type { WrapArgs } from "../types.js";
-import { assertName, assertPositive, bestEffort, fromStore } from "./checks.js";
+import { assertPositive } from "../assert.js";
+import { assertName, bestEffort, fromStore } from "./checks.js";
 import { DEFAULT_IN_FLIGHT_NAME, DEFAULT_IN_FLIGHT_TTL_MS } from "./constants.js";
+import { heldRequests } from "./held-requests.js";
 import { memoryInFlightStore } from "./memory-stores.js";
 import type { InFlightOptions } from "./types.js";
 
@@ -29,6 +31,7 @@ export function inFlight<TCtx, TMeta>(options: InFlightOptions<TCtx, TMeta>) {
         headers: { "retry-after": "1" },
       });
     }
+    heldRequests.add(args.request);
     try {
       return await next();
     } finally {

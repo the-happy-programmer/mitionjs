@@ -179,4 +179,20 @@ describe(".wrap()", () => {
     base.wrap(() => new Response("wrapped"));
     expect(await (await base.handle(() => "plain")(req())).json()).toBe("plain");
   });
+
+  it("refuses a second next() call, so the handler can't run twice", async () => {
+    const handler = vi.fn(() => ({ ok: true }));
+    const onError = vi.fn();
+    const GET = mition({ onError })
+      .wrap(async ({ next }) => {
+        await next();
+        return next();
+      })
+      .handle(handler);
+
+    const res = await GET(req());
+    expect(res.status).toBe(500);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0].cause).toBeInstanceOf(TypeError);
+  });
 });

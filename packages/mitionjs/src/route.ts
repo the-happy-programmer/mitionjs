@@ -124,7 +124,13 @@ export function createRoute(def: RouteDefinition, handler: AnyHandler) {
         return run(index + 1, addToCtx(ctx, result));
       }
       // Downstream errors become responses here, so a wrapper always gets one back.
-      const next = (addition: object | undefined) => run(index + 1, addToCtx(ctx, addition)).catch(fail);
+      let called = false;
+      const next = (addition: object | undefined) => {
+        // A second call would run the handler, and its side effects, twice.
+        if (called) throw new TypeError("A wrapper must call next() only once");
+        called = true;
+        return run(index + 1, addToCtx(ctx, addition)).catch(fail);
+      };
       const response: unknown = await step.wrap({ request, ctx, meta, res, next });
       if (!(response instanceof Response)) throw new TypeError("A wrapper must return a Response");
       return respond.passThrough(response, res);

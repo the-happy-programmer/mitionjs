@@ -26,11 +26,6 @@ export async function bestEffort(call: () => MaybePromise<unknown>): Promise<voi
   }
 }
 
-/** Throws at startup for a limit that would never work, instead of failing on requests. */
-export function assertPositive(option: string, value: number): void {
-  if (!Number.isFinite(value) || value <= 0) throw new TypeError(`${option} must be a positive number`);
-}
-
 /** Checks a limit name, which goes into headers and store keys. */
 export function assertName(name: string): string {
   if (!LIMIT_NAME_PATTERN.test(name)) {

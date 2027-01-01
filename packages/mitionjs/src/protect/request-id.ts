@@ -21,6 +21,8 @@ export function getRequestId(request: Request): string | undefined {
  */
 export function requestId(options: RequestIdOptions = {}) {
   const { header = DEFAULT_REQUEST_ID_HEADER, trustIncoming = false } = options;
+  // Headers checks the name, so a bad one throws here, at startup, not on every request.
+  new Headers().set(header, "");
 
   return ({ request, res }: MiddlewareArgs<unknown, unknown>): { requestId: string } => {
     const incoming = trustIncoming ? request.headers.get(header) : null;

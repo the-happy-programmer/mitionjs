@@ -49,9 +49,8 @@ export class MitionError extends Error {
 export function errorBody(error: MitionError): ErrorBody {
   const { code } = error;
   if (!error.expose) return { error: { code, message: humanize(code) } };
-  return error.details === undefined
-    ? { error: { code, message: error.message } }
-    : { error: { code, message: error.message, details: error.details } };
+  // An undefined `details` is left out when the body is serialised.
+  return { error: { code, message: error.message, details: error.details } };
 }
 
 /**

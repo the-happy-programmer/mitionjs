@@ -1,4 +1,5 @@
 import { DEFAULT_ACCEPT, DEFAULT_LIMITS } from "./constants.js";
+import { resolveLimits } from "./limits.js";
 import { mergeHeaders } from "./headers.js";
 import { createRoute } from "./route.js";
 import { resolveCsrf, resolveSecurityHeaders } from "./security.js";
@@ -92,7 +93,7 @@ export class MitionBuilder<
 
   /** Changes request limits for this route, e.g. a larger body for uploads. */
   limits(limits: Partial<Limits>): this {
-    return this.#with({ limits: { ...this.#def.limits, ...limits } });
+    return this.#with({ limits: resolveLimits(this.#def.limits, limits) });
   }
 
   /** Validates the URL search params. A key sent more than once arrives as an array. */
@@ -161,6 +162,6 @@ export function mition<TMeta extends object = Record<string, unknown>>(
     steps: [],
     meta: {},
     headers: new Headers(),
-    limits: { ...DEFAULT_LIMITS, ...options.limits },
+    limits: resolveLimits(DEFAULT_LIMITS, options.limits),
   });
 }

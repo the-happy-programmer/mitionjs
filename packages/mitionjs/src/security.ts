@@ -54,12 +54,20 @@ export function checkCsrf(request: Request, options: CsrfOptions): void {
 /**
  * Resolves the `csrf` option. Listed origins are normalised the way browsers
  * send `Origin` (no trailing slash, lowercase host); one that isn't a URL
- * throws here, at startup, instead of silently never matching.
+ * throws here, at startup, instead of silently never matching. So does one
+ * without an http(s) scheme, such as "localhost:3000": it resolves to the
+ * opaque origin "null", which sandboxed iframes on any site send.
  */
 export function resolveCsrf(option: boolean | CsrfOptions | undefined): CsrfOptions | undefined {
   if (option === false) return undefined;
   const origins = typeof option === "object" ? option.origins : undefined;
-  return { origins: origins?.map((origin) => new URL(origin).origin) };
+  return {
+    origins: origins?.map((origin) => {
+      const resolved = new URL(origin).origin;
+      if (resolved === "null") throw new TypeError(`Invalid CSRF origin "${origin}"`);
+      return resolved;
+    }),
+  };
 }
 
 /** Turns the `securityHeaders` option into the headers to send. */

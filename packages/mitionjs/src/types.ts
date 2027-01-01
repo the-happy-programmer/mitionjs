@@ -113,6 +113,9 @@ export interface BodyCache {
   arrayBuffer?: () => Promise<ArrayBuffer>;
 }
 
+/** What `readBytes` reads: a Request, or a Response being saved for replay. */
+export type BodySource = Pick<Request, "headers" | "bodyUsed" | "body">;
+
 export type BodyKind = "json" | "form" | "multipart";
 
 export interface Limits {

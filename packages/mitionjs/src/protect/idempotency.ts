@@ -2,23 +2,52 @@ import { DEFAULT_LIMITS, NULL_BODY_STATUSES, SAFE_METHODS } from "../constants.j
 import { MitionError } from "../errors.js";
 import { readBytes } from "../parse.js";
 import type { WrapArgs } from "../types.js";
-import { assertName, assertPositive, bestEffort, fromStore } from "./checks.js";
+import { assertPositive } from "../assert.js";
+import { assertName, bestEffort, fromStore } from "./checks.js";
 import {
+  BYTE_STRING_CHUNK,
   DEFAULT_IDEMPOTENCY_NAME,
   DEFAULT_IDEMPOTENCY_TTL_MS,
+  EVENT_STREAM_MEDIA_TYPE,
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENCY_KEY_PATTERN,
   IDEMPOTENCY_REPLAYED_HEADER,
+  MULTIPART_BOUNDARY_PATTERN,
   PROTECT_ERROR_CODES,
 } from "./constants.js";
+import { heldRequests } from "./held-requests.js";
 import { memoryIdempotencyStore } from "./memory-stores.js";
 import type { IdempotencyOptions, IdempotencyRecord, StoredResponse } from "./types.js";
+
+/** Bytes as text, one character per byte, so nothing is lost on binary bodies. */
+function byteString(bytes: Uint8Array): string {
+  let text = "";
+  for (let start = 0; start < bytes.length; start += BYTE_STRING_CHUNK) {
+    text += String.fromCharCode(...bytes.subarray(start, start + BYTE_STRING_CHUNK));
+  }
+  return text;
+}
+
+/**
+ * The body as hashed. fetch picks a new random multipart boundary every time
+ * it sends a FormData, so the boundary is replaced: a retry of the same form
+ * must hash the same.
+ */
+function hashedBody(body: Uint8Array, contentType: string | null): Uint8Array {
+  const match = MULTIPART_BOUNDARY_PATTERN.exec(contentType ?? "");
+  const boundary = match?.[1] ?? match?.[2];
+  if (boundary === undefined) return body;
+  return new TextEncoder().encode(byteString(body).replaceAll(`--${boundary}`, "--"));
+}
 
 /** Hex SHA-256 of the method, path, query and body, so a key reused for another request is caught. */
 async function fingerprint(request: Request, maxBodySize: number): Promise<string> {
   const url = new URL(request.url);
   // A clone, so the route still reads the body after this. Read under the size limit, like the route does.
-  const body = await readBytes(request.clone(), maxBodySize, undefined);
+  const body = hashedBody(
+    await readBytes(request.clone(), maxBodySize, undefined),
+    request.headers.get("content-type"),
+  );
   const head = new TextEncoder().encode(`${request.method}\n${url.pathname}${url.search}\n`);
   const bytes = new Uint8Array(head.byteLength + body.byteLength);
   bytes.set(head);
@@ -75,12 +104,21 @@ function answerRepeat(record: IdempotencyRecord, fingerprintNow: string): Respon
  */
 const isFinal = (status: number) => status < 500 && status !== 429;
 
-async function toStored(response: Response): Promise<StoredResponse> {
-  return {
-    status: response.status,
-    contentType: response.headers.get("content-type"),
-    body: new Uint8Array(await response.clone().arrayBuffer()),
-  };
+/**
+ * The response as saved for replay, read from a copy under `maxSize`, or
+ * `undefined` when it can't be saved: an event stream (it never ends), a
+ * larger body, or a stream that fails.
+ */
+async function toStored(response: Response, maxSize: number): Promise<StoredResponse | undefined> {
+  const contentType = response.headers.get("content-type");
+  if (contentType?.startsWith(EVENT_STREAM_MEDIA_TYPE)) return undefined;
+  try {
+    const body = await readBytes(response.clone(), maxSize, undefined);
+    return { status: response.status, contentType, body };
+  } catch {
+    // Not saving is handled by the caller, which keeps the key claimed.
+    return undefined;
+  }
 }
 
 /**
@@ -100,9 +138,11 @@ export function idempotency<TCtx, TMeta>(options: IdempotencyOptions<TCtx, TMeta
     required = true,
     ttlMs = DEFAULT_IDEMPOTENCY_TTL_MS,
     maxBodySize = DEFAULT_LIMITS.bodySize,
+    maxResponseSize = DEFAULT_LIMITS.bodySize,
   } = options;
   assertPositive("ttlMs", ttlMs);
   assertPositive("maxBodySize", maxBodySize);
+  assertPositive("maxResponseSize", maxResponseSize);
   const name = assertName(options.name ?? DEFAULT_IDEMPOTENCY_NAME);
   const store = options.store ?? memoryIdempotencyStore();
 
@@ -117,6 +157,7 @@ export function idempotency<TCtx, TMeta>(options: IdempotencyOptions<TCtx, TMeta
     const requestFingerprint = await fingerprint(request, maxBodySize);
     const existing = await fromStore(() => store.begin(storeKey, requestFingerprint, ttlMs));
     if (existing) return answerRepeat(existing, requestFingerprint);
+    heldRequests.add(request);
 
     let response: Response;
     try {
@@ -132,13 +173,12 @@ export function idempotency<TCtx, TMeta>(options: IdempotencyOptions<TCtx, TMeta
       await bestEffort(() => store.abandon(storeKey));
       return response;
     }
-    const record = {
-      state: "done",
-      fingerprint: requestFingerprint,
-      response: await toStored(response),
-    } as const;
-    // The request has run. If saving fails, the key stays "running" until its
-    // TTL, so retries get a 409 instead of running it twice: send the real response.
+    // The request has run. A response that can't be saved, or a failed save,
+    // leaves the key "running" until its TTL, so retries get a 409 instead of
+    // running it twice: send the real response.
+    const stored = await toStored(response, maxResponseSize);
+    if (stored === undefined) return response;
+    const record = { state: "done", fingerprint: requestFingerprint, response: stored } as const;
     await bestEffort(() => store.finish(storeKey, record, ttlMs));
     return response;
   };

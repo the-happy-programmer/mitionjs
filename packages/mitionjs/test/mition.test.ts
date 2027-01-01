@@ -5,7 +5,7 @@ import * as v from "valibot";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import { call, MitionClientError, type InferOutput } from "../src/client.js";
-import { mition, MitionError } from "../src/index.js";
+import { mition, MitionError, type Limits } from "../src/index.js";
 
 const URL_BASE = "https://api.test";
 const req = (path: string, init?: RequestInit) => new Request(URL_BASE + path, init);
@@ -894,6 +894,38 @@ describe("security edge cases", () => {
       200,
     );
     expect(() => mition({ csrf: { origins: ["app.test"] } })).toThrow(TypeError);
+  });
+
+  it("refuses listed origins that resolve to the opaque origin null", async () => {
+    // "localhost:3000" parses as a URL with the scheme "localhost:", whose origin is "null".
+    expect(() => mition({ csrf: { origins: ["localhost:3000"] } })).toThrow(TypeError);
+    expect(() => mition({ csrf: { origins: ["null"] } })).toThrow(TypeError);
+    // The attack: a sandboxed iframe on any site posts with `Origin: null`.
+    const listed = mition({ csrf: { origins: ["https://app.test"] } }).handle(() => 1);
+    const sandboxed = req("/", {
+      method: "POST",
+      headers: { origin: "null", "sec-fetch-site": "cross-site" },
+    });
+    expect((await listed(sandboxed)).status).toBe(403);
+  });
+
+  it("refuses limits that would switch a check off, at startup", () => {
+    for (const value of [undefined, Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) {
+      // Plain JavaScript, or an unset environment variable, can pass any of these.
+      const limits = { bodySize: value, depth: value, keys: value } as unknown as Partial<Limits>;
+      expect(() => mition({ limits })).toThrow(TypeError);
+      expect(() => mition().limits(limits)).toThrow(TypeError);
+      expect(() => mition({ limits: { depth: limits.depth } })).toThrow(TypeError);
+      expect(() => mition().limits({ keys: limits.keys })).toThrow(TypeError);
+    }
+  });
+
+  it("keeps enforcing the body limit when a route changes another limit", async () => {
+    const POST = mition({ limits: { bodySize: 10 } })
+      .limits({ depth: 4 })
+      .body(z.unknown())
+      .handle(() => 1);
+    expect((await POST(json("/", { a: "x".repeat(50) }))).status).toBe(413);
   });
 
   it("ignores a default port in x-forwarded-host", async () => {

@@ -204,7 +204,7 @@ A client retrying a `POST` after a network error can't tell whether the first at
 | No key                                        | `400` `IDEMPOTENCY_KEY_REQUIRED`, unless `required: false`.         |
 | A malformed key                               | `400` `IDEMPOTENCY_KEY_INVALID`.                                    |
 
-Server errors and `429`s aren't saved, so a retry after one runs again. A replay carries the saved status, body and content type, never cookies. Options: `required` (default `true`; set `false` while older clients still send no key), `ttlMs` (24 hours), `maxBodySize` (1 MiB, the largest body hashed: match the route's `bodySize`), `name` and `store`.
+Server errors and `429`s aren't saved, so a retry after one runs again. A replay carries the saved status, body and content type, never cookies. Options: `required` (default `true`; set `false` while older clients still send no key), `ttlMs` (24 hours), `maxBodySize` (1 MiB, the largest body hashed: match the route's `bodySize`), `maxResponseSize` (1 MiB, the largest response saved; a larger one or an event stream isn't saved, and retries get `409` until `ttlMs`), `name` and `store`. Add `timeout()` before `inFlight()` and `idempotency()`; the other order fails requests with a `TypeError`.
 
 Clients make a new key, such as `crypto.randomUUID()`, for each action, and reuse it only to retry that same action. A key reused for an edited request gets a `422`.
 

@@ -28,7 +28,7 @@ If your frontend and API are on different origins, list the frontend:
 mition({ csrf: { origins: ["https://app.example.com"] } });
 ```
 
-Listed origins are compared the way browsers send them, so a trailing slash doesn't matter. An entry that isn't a full URL, such as `app.example.com`, throws when the base is created.
+Listed origins are compared the way browsers send them, so a trailing slash doesn't matter. An entry that isn't a full `http(s)` URL, such as `app.example.com` or `localhost:3000`, throws when the base is created. `localhost:3000` would otherwise resolve to the origin `null`, which sandboxed iframes on any site send.
 
 `csrf: false` turns the check off. Only do that if the API doesn't use cookies for authentication.
 
@@ -57,6 +57,8 @@ Deeply nested JSON and bodies with huge numbers of fields can use a lot of CPU i
 ```ts
 mition({ limits: { depth: 16, keys: 200 } });
 ```
+
+Every limit must be a positive, finite number. A limit that is `undefined`, `NaN` (an unset environment variable passed through `Number()`), zero or `Infinity` throws when the base or route is created, instead of quietly switching the check off.
 
 ## Parsing before authentication
 

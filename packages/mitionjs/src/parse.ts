@@ -6,25 +6,15 @@ import {
   MULTIPART_MEDIA_TYPE,
 } from "./constants.js";
 import { MitionError } from "./errors.js";
-import type { BodyCache, BodyKind, Limits } from "./types.js";
+import type { BodyCache, BodyKind, BodySource, Limits } from "./types.js";
 
 const tooLarge = () => new MitionError(413, undefined, "Request body is too large");
 const tooComplex = (part: string) =>
   new MitionError(400, ERROR_CODES.tooComplex, `Request ${part} is too complex`);
 const unsupported = (message: string) => new MitionError(415, undefined, message);
 
-function concat(chunks: Uint8Array[], size: number): Uint8Array {
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
-
 /** A body Hono's middleware already read, from Hono's cache. It is already in memory, so only its size is checked. */
-async function readCached(cache: BodyCache | undefined, limit: number): Promise<Uint8Array> {
+async function readCached(cache: BodyCache | undefined, limit: number): Promise<Uint8Array<ArrayBuffer>> {
   if (!cache?.arrayBuffer) {
     throw new TypeError("Body already read: read request.clone() in middleware");
   }
@@ -35,10 +25,10 @@ async function readCached(cache: BodyCache | undefined, limit: number): Promise<
 
 /** Reads the body as bytes, stopping as soon as the limit is passed, whatever Content-Length claims. */
 export async function readBytes(
-  request: Request,
+  request: BodySource,
   limit: number,
   cache: BodyCache | undefined,
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const declared = request.headers.get("content-length");
   if (declared !== null && Number(declared) > limit) throw tooLarge();
   if (request.bodyUsed) return readCached(cache, limit);
@@ -50,7 +40,7 @@ export async function readBytes(
     reader.read().catch((cause: unknown) => {
       throw new MitionError(400, undefined, "Request body could not be read", { cause });
     });
-  const chunks: Uint8Array[] = [];
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
   for (let read = await next(); !read.done; read = await next()) {
     size += read.value.byteLength;
@@ -63,7 +53,8 @@ export async function readBytes(
     }
     chunks.push(read.value);
   }
-  return concat(chunks, size);
+  // Blob joins the chunks natively, with no copying loop in JavaScript.
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
 }
 
 /** Strips forbidden keys and enforces depth and key limits, without recursion. */
