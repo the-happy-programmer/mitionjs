@@ -57,24 +57,43 @@ Middleware runs in the order it was added, and each one sees the `ctx` built by 
 | `meta`    | Metadata set on the route with `.meta()`.                        |
 | `res`     | The response being built. Set `res.status` or add `res.headers`. |
 
+## Wrappers
+
+`.use()` middleware runs before the handler and is done. Some work has to happen after the handler too: freeing a lock, timing the request, or running the handler inside a context such as `AsyncLocalStorage`. Use `.wrap()` for that:
+
+```ts
+import { AsyncLocalStorage } from "node:async_hooks";
+
+const requestUser = new AsyncLocalStorage<User>();
+
+export const scoped = authed.wrap(({ ctx, next }) => requestUser.run(ctx.user, () => next()));
+```
+
+`next()` runs everything after the wrapper (later middleware, input validation and the handler) and resolves to the final `Response`. Errors downstream are already responses by then, so `next()` doesn't throw for them, and `onError` sees each error once. Return what `next()` gave you, or throw a `MitionError` to refuse the request instead.
+
+- **Call `next()` once.** Calling it twice runs the handler twice.
+- **Set `res` headers before calling `next()`.** The response it resolves to is already built.
+- **Pass `next()` an object** to add it to `ctx` for everything downstream. Declare its type: `.wrap<{ started: number }>(({ next }) => next({ started: Date.now() }))`.
+
+Wrappers and `.use()` middleware run in the order you add them, so a wrapper added after your auth middleware can read `ctx.user`. The rate limits, idempotency keys and timeouts in [Abuse protection](/docs/protection) are built on wrappers.
+
 ## Route metadata
 
 Give `mition()` a type for your metadata, set it per route with `.meta()`, and read it in middleware. This lets one middleware treat routes differently:
 
 ```ts
-type Meta = { rateLimit?: number };
+type Meta = { role?: "admin" | "editor" };
 
-const api = mition<Meta>().use(async ({ request, meta, res }) => {
-  const limit = meta.rateLimit ?? 100;
-  const { remaining } = await rateLimiter.hit(clientIp(request), limit);
-  res.headers.set("x-ratelimit-remaining", String(remaining));
-  if (remaining < 0) throw new MitionError(429, undefined, undefined, { headers: { "retry-after": "60" } });
-});
+const api = mition<Meta>()
+  .use(requireUser)
+  .use(({ ctx, meta }) => {
+    if (meta.role && ctx.user.role !== meta.role) throw new MitionError(403);
+  });
 
-export const POST = api.meta({ rateLimit: 5 }).handle(/* ... */);
+export const DELETE = api.meta({ role: "admin" }).handle(/* ... */);
 ```
 
-Headers set on `res` are also sent when the request fails, so clients see rate-limit headers on a `429` too.
+Headers set on `res` in middleware are also sent when the request fails, so clients see, for example, rate-limit headers on a `429` too.
 
 Each request gets its own copy of `meta`, so changing it in middleware affects only that request.
 

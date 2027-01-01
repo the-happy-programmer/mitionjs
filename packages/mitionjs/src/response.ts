@@ -9,19 +9,27 @@ import type { ResponseState } from "./types.js";
  * request, then headers belonging to the response itself.
  */
 export function createResponder(routeHeaders: Headers) {
+  // Responses this route built, which a wrapper may hand back unchanged.
+  const built = new WeakSet<Response>();
   const respond = (status: number, body: BodyInit | null, ...layers: (HeadersInit | undefined)[]) => {
     const headers = new Headers(routeHeaders);
     for (const layer of layers) mergeHeaders(headers, layer);
-    return new Response(body, { status, headers });
+    const response = new Response(body, { status, headers });
+    built.add(response);
+    return response;
   };
 
   return {
     /**
      * Sends a Response returned by user code, adding the route's headers.
      * `errorHeaders` are those of the error an `onError` Response replaces.
+     * One this route built already has them, and adding `res` cookies again
+     * would send them twice.
      */
     passThrough: (response: Response, res: ResponseState, errorHeaders?: HeadersInit) =>
-      respond(response.status, response.body, res.headers, errorHeaders, response.headers),
+      built.has(response)
+        ? response
+        : respond(response.status, response.body, res.headers, errorHeaders, response.headers),
 
     /** Sends data as JSON, or no body when there is no data or the status allows none. */
     json: (data: unknown, res: ResponseState) =>

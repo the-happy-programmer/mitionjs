@@ -14,6 +14,7 @@ npm i mitionjs
 - **Bring your own validator.** Zod, Valibot, ArkType or anything else that implements [Standard Schema](https://standardschema.dev).
 - **Typed end to end.** Handler input comes from your schemas, and the client knows each route's input and output.
 - **Secure by default.** CSRF checks, body size limits, prototype-pollution stripping, locked-down response headers, output filtering and errors that never leak internals.
+- **Abuse protection when you need it.** Rate limits, concurrency limits, idempotency keys, strict bearer auth and timeouts in `mitionjs/protect`.
 
 The full API reference is in [packages/mitionjs](./packages/mitionjs/README.md). The examples below show what a typical app looks like.
 
@@ -206,21 +207,46 @@ Set metadata per route and let one middleware read it, instead of writing a midd
 
 ```ts
 // lib/api.ts
-type Meta = { rateLimit?: number };
+type Meta = { role?: "admin" | "editor" };
 
-export const api = mition<Meta>().use(async ({ request, meta, res }) => {
-  const { remaining } = await rateLimiter.hit(clientIp(request), meta.rateLimit ?? 100);
-  res.headers.set("x-ratelimit-remaining", String(Math.max(remaining, 0)));
-  if (remaining < 0) {
-    throw new MitionError(429, undefined, undefined, { headers: { "retry-after": "60" } });
-  }
-});
+export const api = mition<Meta>()
+  .use(requireUser)
+  .use(({ ctx, meta }) => {
+    if (meta.role && ctx.user.role !== meta.role) throw new MitionError(403);
+  });
 
-// app/api/login/route.ts
-export const POST = api.meta({ rateLimit: 5 }).body(LoginSchema).handle(login);
+// app/api/posts/[id]/route.ts
+export const DELETE = api.meta({ role: "admin" }).params(PostParams).handle(deletePost);
 ```
 
-### 8. Cookies and response headers
+### 8. Rate limits, retries and bearer tokens
+
+`mitionjs/protect` guards routes that are expensive or change state: how often each user calls them, how many run at once, and whether a retried `POST` runs twice. Every store failure refuses the request rather than letting it through.
+
+```ts
+// lib/api.ts
+import { bearer, idempotency, inFlight, rateLimit, requestId } from "mitionjs/protect";
+
+export const api = mition().use(requestId());
+
+export const authed = api.use(
+  bearer(async (token) => {
+    const session = await findSession(token);
+    return session && { user: session.user };
+  }),
+);
+
+// At most 30 runs a minute and 2 at once per user, and a retry with the
+// same Idempotency-Key gets the first response instead of running again.
+export const expensive = authed
+  .use(rateLimit({ key: ({ ctx }) => ctx.user.id, limit: 30, windowMs: 60_000 }))
+  .wrap(inFlight({ key: ({ ctx }) => ctx.user.id, max: 2 }))
+  .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id }));
+```
+
+The stores are in memory by default, for a single server. Pass a `store` backed by Redis or KV when you run several.
+
+### 9. Cookies and response headers
 
 Shape the response through `res`. Several `set-cookie` headers are all kept.
 
@@ -240,7 +266,7 @@ export const POST = api
   });
 ```
 
-### 9. Any Standard Schema validator
+### 10. Any Standard Schema validator
 
 Mix validators freely. Here is the same body schema in Valibot:
 
@@ -252,7 +278,7 @@ export const POST = authed
   .handle(({ body }) => db.posts.create(body));
 ```
 
-### 10. Changing the secure defaults
+### 11. Changing the secure defaults
 
 Every protection is on unless you turn it off, and turning one off is always explicit.
 

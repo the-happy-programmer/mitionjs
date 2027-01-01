@@ -29,7 +29,10 @@ export const NAV: NavGroup[] = [
   },
   {
     title: "Security",
-    pages: [{ title: "Security model", href: "/docs/security" }],
+    pages: [
+      { title: "Security model", href: "/docs/security" },
+      { title: "Abuse protection", href: "/docs/protection" },
+    ],
   },
   {
     title: "Reference",

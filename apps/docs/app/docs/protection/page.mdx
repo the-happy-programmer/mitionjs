@@ -1,0 +1,204 @@
+import { docMetadata } from "@/lib/metadata";
+
+export const metadata = docMetadata(
+  "/docs/protection",
+  "Rate limits, concurrency limits, idempotency keys, strict bearer auth, request IDs and timeouts from mitionjs/protect, with pluggable stores and no dependencies.",
+);
+
+# Abuse protection
+
+The core of mitionjs checks what a request contains. `mitionjs/protect` checks how often a client sends requests, how many it runs at once and whether a retry runs twice. Those are the ways a valid, signed-in client can still hurt a public API: looping an expensive route, firing fifty requests in parallel, or retrying a payment after a timeout.
+
+```ts
+import { bearer, idempotency, inFlight, rateLimit, requestId, timeout } from "mitionjs/protect";
+```
+
+It's a separate entry point, so apps that don't import it don't pay for it. Each feature is opt-in. Once you add one, it fails closed: when its store can't answer, the request is refused with a `503`, never let through.
+
+## Rate limits
+
+`rateLimit()` is a middleware. It allows `limit` requests per key in any `windowMs`, as a sliding window. A request over the limit gets a `429` with `Retry-After`.
+
+```ts
+export const judged = authed.use(rateLimit({ key: ({ ctx }) => ctx.user.id, limit: 30, windowMs: 60_000 }));
+```
+
+Every response, errors included, carries the IETF `RateLimit-Policy` and `RateLimit` headers, so clients can pace themselves. `RateLimit-Policy: "default";q=30;w=60` states the limit, and `RateLimit: "default";r=12;t=41` says 12 requests are left and the window frees up in 41 seconds.
+
+`key` has no default. Key by something the client can't forge, usually the user's id after auth. Keying by IP is only safe when the IP comes from a proxy you control: a raw `X-Forwarded-For` header is whatever the client sends.
+
+| Option     | Default     | Description                                                                       |
+| ---------- | ----------- | --------------------------------------------------------------------------------- |
+| `key`      | required    | Who the limit applies to. Receives `{ request, ctx, meta, res }`.                 |
+| `limit`    | required    | Requests allowed per window.                                                      |
+| `windowMs` | required    | Window length in milliseconds.                                                    |
+| `name`     | `"default"` | Names the limit in headers and store keys, so several limits can share one store. |
+| `store`    | in-memory   | Where counts are kept. See [Stores](#stores).                                     |
+| `failOpen` | `false`     | Let requests through when the store fails. Without it, they get a `503`.          |
+
+Several limits can apply to one route, for example a burst limit and an hourly one. Give each its own `name`.
+
+## Requests in flight
+
+A rate limit doesn't stop a burst: fifty requests sent at once can all fit in one minute's allowance. `inFlight()` limits how many requests each key runs at the same time. Extra requests get a `429` straight away, with `Retry-After: 1`, instead of waiting in a queue.
+
+```ts
+export const judged = authed.wrap(inFlight({ key: ({ ctx }) => ctx.user.id, max: 2 }));
+```
+
+It's a wrapper (see [Middleware](/docs/middleware#wrappers)), because it has to free the slot after the handler finishes. The slot is freed however the route ends: a result, an error, a thrown `Response` or a validation failure.
+
+## Idempotency keys
+
+A client that retries a `POST` after a network error can't tell whether the first attempt ran. With `idempotency()`, it sends an `Idempotency-Key` header, and the route runs once per key:
+
+```ts
+export const POST = authed
+  .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id }))
+  .body(ChargeSchema)
+  .handle(charge);
+```
+
+| The request                                   | The answer                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------- |
+| A new key                                     | The route runs, and its response is saved.                          |
+| The same key and the same request             | The saved response, with `Idempotent-Replayed: true`. Nothing runs. |
+| The same key while the first is still running | `409` `IDEMPOTENCY_KEY_IN_PROGRESS`, with `Retry-After: 1`.         |
+| The same key with a different body or path    | `422` `IDEMPOTENCY_KEY_REUSED`.                                     |
+| No key                                        | `400` `IDEMPOTENCY_KEY_REQUIRED`, unless `required: false`.         |
+
+Keys only match within one `scope`, so a client can never receive someone else's saved response. A replay carries the saved status, body and content type only, never the first response's cookies.
+
+Server errors and `429`s aren't saved: the request didn't really run, so a retry runs it. `GET`, `HEAD` and `OPTIONS` pass straight through.
+
+To tell requests apart, the wrapper hashes the method, path, query and body. It reads a copy of the body, stopping at `maxBodySize`, and the route still parses the original.
+
+| Option        | Default         | Description                                              |
+| ------------- | --------------- | -------------------------------------------------------- |
+| `scope`       | required        | Whose keys these are, usually the user's id.             |
+| `required`    | `true`          | Refuse unsafe requests that have no key.                 |
+| `ttlMs`       | 24 hours        | How long a key and its response are kept.                |
+| `maxBodySize` | `1048576`       | Largest body hashed. Match the route's `bodySize` limit. |
+| `name`        | `"idempotency"` | Names these keys in a shared store.                      |
+| `store`       | in-memory       | Where keys are kept.                                     |
+
+Clients generate a new key, such as `crypto.randomUUID()`, for each action and reuse it only when retrying that action. A key is 1 to 255 visible ASCII characters.
+
+## Bearer tokens
+
+`bearer()` reads `Authorization: Bearer <token>` strictly and passes the token to your `verify` function. What `verify` returns is added to `ctx`. Return `null` when the token isn't valid.
+
+```ts
+export const authed = api.use(
+  bearer(async (token) => {
+    const session = await findSession(token);
+    return session && { user: session.user };
+  }),
+);
+```
+
+The header must be the scheme, one space and a token of RFC 6750 characters, at most `maxLength` (default 4096) long. A missing header gets a `401` with `WWW-Authenticate: Bearer`, and a malformed or rejected token gets `WWW-Authenticate: Bearer error="invalid_token"`. The token never appears in a response. If `verify` throws, the request fails with a `500`, so a broken session store never lets anyone in.
+
+### Comparing secrets
+
+`safeEqual(a, b)` compares two secrets, such as a static API key, in constant time. `===` stops at the first difference, so an attacker can find a key one character at a time by measuring how long each guess takes.
+
+```ts
+const internal = api.use(async ({ request }) => {
+  const key = request.headers.get("x-api-key") ?? "";
+  if (!(await safeEqual(key, env.INTERNAL_API_KEY))) throw new MitionError(401);
+});
+```
+
+## Request IDs
+
+`requestId()` gives each request a random ID, sends it in `X-Request-Id` on every response (errors included) and adds it to `ctx` as `requestId`. Log it in `onError` with `getRequestId(request)`. A user can then quote the ID from a failed request, and you can find the error in your logs, while the response itself still reveals nothing.
+
+```ts
+import { getRequestId, requestId } from "mitionjs/protect";
+
+export const api = mition({
+  onError: (error, request) => logger.error({ requestId: getRequestId(request), error, cause: error.cause }),
+}).use(requestId());
+```
+
+Add it first, so later middleware and their errors have an ID. A CSRF rejection happens before any middleware, so it has none.
+
+An incoming `X-Request-Id` is ignored, because clients can send anything. Set `trustIncoming: true` when your own load balancer sets it. Even then, only IDs of up to 128 letters, digits, `-`, `_`, `.` and `:` are used, so an ID can't inject anything into your logs.
+
+## Timeouts
+
+`timeout(ms)` answers `504` if the rest of the route takes longer than `ms`. It adds `ctx.signal`, which aborts at the deadline:
+
+```ts
+export const GET = api.wrap(timeout(10_000)).handle(async ({ ctx }) => {
+  const upstream = await fetch(PRICES_URL, { signal: ctx.signal });
+  return PriceSchema.parse(await upstream.json());
+});
+```
+
+JavaScript can't stop a running function, so pass the signal to `fetch` and database calls. A handler that ignores the signal keeps running after the `504` is sent, and whatever it throws later still reaches `onError`.
+
+## Putting it together
+
+Order matters, because each step sees only what ran before it:
+
+```ts
+export const api = mition({ accept: ["json"], onError }).use(requestId());
+
+export const authed = api.use(bearer(verifySession));
+
+export const expensive = authed
+  .use(rateLimit({ key: ({ ctx }) => ctx.user.id, limit: 30, windowMs: 60_000 }))
+  .wrap(timeout(15_000))
+  .wrap(inFlight({ key: ({ ctx }) => ctx.user.id, max: 2 }))
+  .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id }));
+```
+
+- `requestId()` first, so everything after it has an ID.
+- Auth before the limits, so they can key by user.
+- `rateLimit()` before the wrappers: a refused request shouldn't take a slot or a key.
+- `timeout()` before `inFlight()`, so a timed-out handler that's still running keeps its slot.
+
+## Stores
+
+Each feature keeps its state in a store. The default is in memory, which is right for a single server: counts are per process and start again on a deploy. With several servers or serverless instances, give every limit a shared store. mitionjs has no dependencies, so it ships no database adapters: a store is a small object you write.
+
+| Interface          | Methods                                                                        |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `RateLimitStore`   | `take(key, limit, windowMs)` → `{ allowed, remaining, resetMs }`               |
+| `InFlightStore`    | `acquire(key, max, ttlMs)` → `boolean`, `release(key)`                         |
+| `IdempotencyStore` | `begin(key, fingerprint, ttlMs)`, `finish(key, record, ttlMs)`, `abandon(key)` |
+
+Each method must be atomic per key. A fixed-window rate limit on Redis, with [Upstash](https://upstash.com/docs/redis), looks like this:
+
+```ts
+import { Redis } from "@upstash/redis";
+import type { RateLimitStore } from "mitionjs/protect";
+
+const redis = Redis.fromEnv();
+
+export const redisRateLimitStore: RateLimitStore = {
+  async take(key, limit, windowMs) {
+    const window = Math.floor(Date.now() / windowMs);
+    const counter = `ratelimit:${key}:${window}`;
+    const count = await redis.incr(counter);
+    if (count === 1) await redis.pexpire(counter, windowMs);
+    return {
+      allowed: count <= limit,
+      remaining: Math.max(0, limit - count),
+      resetMs: (window + 1) * windowMs - Date.now(),
+    };
+  },
+};
+```
+
+A fixed window is simpler than the memory store's sliding one, but lets a client send up to twice the limit across a window boundary. Pair it with `inFlight()`, or use a sorted set for a sliding window.
+
+The in-memory stores take `{ maxKeys, now }`. Past `maxKeys` (default 10 000) the least recently used key is forgotten. The idempotency store keeps whole response bodies, so size `maxKeys` with that in mind.
+
+## What it doesn't do
+
+- **Secrets inside a client.** A key built into a CLI, a mobile app or a browser bundle is public. Sign requests with the user's own token instead.
+- **Network-level attacks.** Floods, IP allowlists and geo-blocking belong at your host, CDN or firewall, before requests reach your code.
+- **Bots and CAPTCHAs.**

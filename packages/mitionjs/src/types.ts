@@ -202,8 +202,28 @@ export interface Route<T extends RouteTypes = RouteTypes> {
   readonly "~mition"?: T;
 }
 
+export interface WrapArgs<TCtx, TMeta, TAddition = void> extends MiddlewareArgs<TCtx, TMeta> {
+  /**
+   * Runs the rest of the route (later middleware, input validation, the
+   * handler) and resolves to its final Response, error responses included.
+   * Call it once. `addition` is added to `ctx` for everything downstream.
+   */
+  next: (addition: TAddition) => Promise<Response>;
+}
+
+/**
+ * Middleware that runs around the rest of the route, for work that must
+ * happen after the handler too: releasing a lock, timing, a context scope.
+ */
+export type Wrapper<TCtx = object, TMeta = object, TAddition = void> = (
+  args: WrapArgs<TCtx, TMeta, TAddition>,
+) => MaybePromise<Response>;
+
 /** A middleware with its generics erased, as stored inside a builder. */
 export type AnyMiddleware = (args: MiddlewareArgs<object, object>) => MaybePromise<unknown>;
+
+/** A step of a route before input is read: middleware, or a wrapper marked as one. */
+export type RouteStep = AnyMiddleware | { wrap: Wrapper<object, object, object | undefined> };
 
 /** A handler with its generics erased, as run by a route. */
 export type AnyHandler = (
@@ -221,7 +241,7 @@ export interface ResolvedOptions {
 /** Everything a builder has collected so far. */
 export interface RouteDefinition {
   options: ResolvedOptions;
-  middlewares: readonly AnyMiddleware[];
+  steps: readonly RouteStep[];
   meta: Record<string, unknown>;
   headers: Headers;
   limits: Limits;

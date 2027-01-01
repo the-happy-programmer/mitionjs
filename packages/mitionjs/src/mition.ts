@@ -20,6 +20,7 @@ import type {
   RouteDefinition,
   SchemaIn,
   SchemaOut,
+  Wrapper,
 } from "./types.js";
 
 export class MitionBuilder<
@@ -54,7 +55,29 @@ export class MitionBuilder<
     middleware: (args: MiddlewareArgs<TCtx, TMeta>) => MaybePromise<R>,
   ): MitionBuilder<MergeCtx<TCtx, R>, TMeta, TQuery, TParams, TBody, TOutput> {
     // Generics are erased for storage; the route passes each middleware the ctx it was typed for.
-    return this.#with({ middlewares: [...this.#def.middlewares, middleware as AnyMiddleware] });
+    return this.#with({ steps: [...this.#def.steps, middleware as AnyMiddleware] });
+  }
+
+  /**
+   * Adds middleware that runs around the rest of the route, in the same order
+   * as `.use()`. Call `next()` once to run everything after it and get the
+   * final Response (errors are already responses by then), then return it.
+   * Pass `next` an object to add it to `ctx`. Set `res` headers before
+   * calling `next()`: the Response it resolves to is already built.
+   *
+   * @example
+   * api.wrap(async ({ next }) => {
+   *   const lock = await acquire();
+   *   try { return await next(); } finally { lock.release(); }
+   * })
+   */
+  wrap<A extends object | void = void>(
+    wrapper: Wrapper<TCtx, TMeta, A>,
+  ): MitionBuilder<MergeCtx<TCtx, A>, TMeta, TQuery, TParams, TBody, TOutput> {
+    // Erased like `.use()`, through unknown because `next`'s parameter type is
+    // erased too. The marker object tells the route to pass `next`.
+    const step = { wrap: wrapper as unknown as Wrapper<object, object, object | undefined> };
+    return this.#with({ steps: [...this.#def.steps, step] });
   }
 
   /** Metadata for middleware to read, e.g. `{ auth: "admin" }` or a rate limit. */
@@ -135,7 +158,7 @@ export function mition<TMeta extends object = Record<string, unknown>>(
       accept: options.accept ?? DEFAULT_ACCEPT,
       onError: options.onError,
     },
-    middlewares: [],
+    steps: [],
     meta: {},
     headers: new Headers(),
     limits: { ...DEFAULT_LIMITS, ...options.limits },

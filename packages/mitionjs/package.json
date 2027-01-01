@@ -26,6 +26,10 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
+    "./protect": {
+      "types": "./dist/protect/index.d.ts",
+      "default": "./dist/protect/index.js"
+    },
     "./package.json": "./package.json"
   },
   "keywords": [

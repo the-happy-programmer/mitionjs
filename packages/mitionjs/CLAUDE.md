@@ -10,7 +10,7 @@ Type-safe, secure-by-default API routes and form handling on the Fetch API, as l
 
 - **Zero runtime dependencies.** `dependencies` and `peerDependencies` stay empty. Validators plug in through Standard Schema (`types.ts`), and frameworks through the `Request`/`Response` contract.
 - **Fetch API only.** Use only APIs available in Node 20+, Bun, Deno, Cloudflare Workers and Vercel Edge: `Request`, `Response`, `Headers`, `URL`, `TextDecoder`, streams. No `node:` imports and no `Buffer`.
-- **Size budget.** The minified and gzipped server entry stays under **4 KB** and the client entry under **1 KB**. `pnpm size` fails when a budget is exceeded. A feature that doesn't fit replaces something or ships as a separate entry point.
+- **Size budget.** The minified and gzipped server entry stays under **4 KB**, the client entry under **1 KB** and the protect entry (all of it imported at once) under **4 KB**. `pnpm size` fails when a budget is exceeded. A feature that doesn't fit replaces something or ships as a separate entry point.
 - **No side effects on import.** `sideEffects: false` must stay true.
 - **ESM only**, built with `tsc`. No bundler in the build.
 
@@ -29,13 +29,14 @@ Type-safe, secure-by-default API routes and form handling on the Fetch API, as l
 | `src/route.ts`     | Running a request through the checks, in order.              |
 | `src/mition.ts`    | The builder and `mition()`.                                  |
 | `src/client.ts`    | `mitionjs/client`. Imports types only from server modules.   |
+| `src/protect/`     | `mitionjs/protect`: abuse protection, one feature per file.  |
 | `src/index.ts`     | The public entry: re-exports only.                           |
 
 `client.ts` must never import a runtime value from a server module. It ships to browsers.
 
 ## Security rules for the library
 
-- **Order matters.** Request handling always runs: CSRF check, then middleware, then body limits and parsing, then input validation, then the handler, then output validation. Never read the body before middleware has run.
+- **Order matters.** Request handling always runs: CSRF check, then middleware and wrappers (`.wrap()`) in the order added, then body limits and parsing, then input validation, then the handler, then output validation. Never read the body before middleware has run.
 - **Limits apply before work.** Check sizes and counts before allocating, parsing or iterating, and stop reading streams as soon as a limit is passed.
 - **Untrusted maps** (query, forms) are null-prototype objects with forbidden keys removed. JSON is sanitised the same way, without recursion, so a deep payload can't overflow the stack.
 - **Error exposure.** 5xx errors and unknown errors never expose `message`, `details` or `cause`. Changing what a response reveals is a security review item.
