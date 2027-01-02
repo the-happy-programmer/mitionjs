@@ -99,7 +99,7 @@ Each request gets its own copy of `meta`, so changing it in middleware affects o
 
 ## What middleware returns
 
-Return a plain object. Its fields are copied into `ctx`, so a class instance would lose its methods; mitionjs refuses one with a `500` and tells `onError` why. Wrap it instead: `return { session }`.
+Return a plain object. Its fields are copied into `ctx`, so a class instance would lose its methods. mitionjs refuses one with a `500` and tells `onError` why. Wrap it instead: `return { session }`.
 
 ## Reading the body in middleware
 

@@ -96,8 +96,8 @@ export const POST = api
 | Option            | Default   | Description                                                                                 |
 | ----------------- | --------- | ------------------------------------------------------------------------------------------- |
 | `headers`         | none      | Headers added to every response.                                                            |
-| `securityHeaders` | `true`    | `false` turns them off; an object changes them (`false` as a value removes one).            |
-| `csrf`            | `true`    | `{ origins: [...] }` allows other origins; `false` turns the check off.                     |
+| `securityHeaders` | `true`    | `false` turns them off. An object changes them, and `false` as a value removes one.         |
+| `csrf`            | `true`    | `{ origins: [...] }` allows other origins, and `false` turns the check off.                 |
 | `limits`          | see below | `{ bodySize: 1 MiB, depth: 32, keys: 1000 }`                                                |
 | `accept`          | all three | Body types `.body()` accepts: `"json"`, `"form"`, `"multipart"`.                            |
 | `onError`         | none      | `(error, request) => Response \| void`. Log here, or return a Response to replace the body. |
@@ -147,12 +147,12 @@ A thrown `Response` is sent like a returned one. Next.js `redirect()` and `notFo
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CSRF                      | Rejects `POST`/`PUT`/`PATCH`/`DELETE` whose `Origin` is not the API's own (or listed), or whose `Sec-Fetch-Site` is `cross-site`.                     |
 | Oversized bodies          | Checks `Content-Length`, then counts streamed bytes and stops reading at the limit (default 1 MiB).                                                   |
-| Prototype pollution       | Drops `__proto__`, `constructor` and `prototype` keys from JSON, forms and queries; forms and queries become null-prototype objects.                  |
+| Prototype pollution       | Drops `__proto__`, `constructor` and `prototype` keys from JSON, forms and queries. Forms and queries become null-prototype objects.                  |
 | Algorithmic DoS           | Limits JSON nesting depth and the total number of keys and fields.                                                                                    |
 | Unauthenticated parsing   | Middleware runs before the body is read, so rejected requests never get parsed.                                                                       |
 | Data leaks                | `.output()` filters responses, and unknown errors become a generic 500.                                                                               |
 | Content sniffing, framing | Sends `nosniff`, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and CORP `same-origin`. |
-| Content-type confusion    | Accepts only the configured body types; anything else gets a 415.                                                                                     |
+| Content-type confusion    | Accepts only the configured body types. Anything else gets a 415.                                                                                     |
 
 Requests with neither `Origin` nor `Sec-Fetch-Site` (servers, CLIs, webhooks) pass the CSRF check, because they cannot carry a victim's browser cookies. CORS depends on your deployment, so write it as a `.use()` middleware.
 
@@ -179,15 +179,15 @@ export const expensive = authed
   .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id }));
 ```
 
-| Export                                | What it does                                                                                                                                                       |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `rateLimit({ key, limit, windowMs })` | Sliding-window limit per key. `429` + `Retry-After`, and `RateLimit` headers on every response.                                                                    |
-| `inFlight({ key, max })`              | At most `max` requests per key at once. Extras get `429` straight away.                                                                                            |
-| `idempotency({ scope })`              | Runs each `POST`/`PUT`/`PATCH`/`DELETE` once per `Idempotency-Key`; repeats get the saved response. `409` while running, `422` for a key reused with another body. |
-| `bearer(verify)`                      | Strict `Authorization: Bearer` parsing, `401` + `WWW-Authenticate`; `verify`'s result goes into `ctx`.                                                             |
-| `safeEqual(a, b)`                     | Constant-time comparison for static secrets.                                                                                                                       |
-| `requestId()`                         | `X-Request-Id` on every response, `ctx.requestId`, and `getRequestId(request)` for `onError`.                                                                      |
-| `timeout(ms)`                         | `504` at the deadline; `ctx.signal` aborts then.                                                                                                                   |
+| Export                                | What it does                                                                                                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rateLimit({ key, limit, windowMs })` | Sliding-window limit per key. `429` + `Retry-After`, and `RateLimit` headers on every response.                                                                        |
+| `inFlight({ key, max })`              | At most `max` requests per key at once. Extras get `429` straight away.                                                                                                |
+| `idempotency({ scope })`              | Runs each `POST`/`PUT`/`PATCH`/`DELETE` once per `Idempotency-Key`, and repeats get the saved response. `409` while running, `422` for a key reused with another body. |
+| `bearer(verify)`                      | Strict `Authorization: Bearer` parsing, with `401` and `WWW-Authenticate`. `verify`'s result goes into `ctx`.                                                          |
+| `safeEqual(a, b)`                     | Constant-time comparison for static secrets.                                                                                                                           |
+| `requestId()`                         | `X-Request-Id` on every response, `ctx.requestId`, and `getRequestId(request)` for `onError`.                                                                          |
+| `timeout(ms)`                         | `504` at the deadline, when `ctx.signal` also aborts.                                                                                                                  |
 
 Keys have no default: key by something the client can't forge, such as the user's id. Stores are in memory by default and pluggable (`RateLimitStore`, `InFlightStore`, `IdempotencyStore`). When a store fails, the request gets `503` `PROTECTION_UNAVAILABLE`, unless a rate limit sets `failOpen: true`. See the [docs](https://mitionjs.vercel.app/docs/protection).
 
@@ -204,13 +204,13 @@ A client retrying a `POST` after a network error can't tell whether the first at
 | No key                                        | `400` `IDEMPOTENCY_KEY_REQUIRED`, unless `required: false`.         |
 | A malformed key                               | `400` `IDEMPOTENCY_KEY_INVALID`.                                    |
 
-Server errors and `429`s aren't saved, so a retry after one runs again. A replay carries the saved status, body and content type, never cookies. Options: `required` (default `true`; set `false` while older clients still send no key), `ttlMs` (24 hours), `maxBodySize` (1 MiB, the largest body hashed: match the route's `bodySize`), `maxResponseSize` (1 MiB, the largest response saved; a larger one or an event stream isn't saved, and retries get `409` until `ttlMs`), `name` and `store`. Add `timeout()` before `inFlight()` and `idempotency()`; the other order fails requests with a `TypeError`.
+Server errors and `429`s aren't saved, so a retry after one runs again. A replay carries the saved status, body and content type, never cookies. Options: `required` (default `true`, set it to `false` while older clients still send no key), `ttlMs` (24 hours), `maxBodySize` (1 MiB, the largest body hashed: match the route's `bodySize`), `maxResponseSize` (1 MiB, the largest response saved), `name` and `store`. A larger response, or an event stream, isn't saved, and retries get `409` until `ttlMs`. Add `timeout()` before `inFlight()` and `idempotency()`. The other order fails requests with a `TypeError`.
 
 Clients make a new key, such as `crypto.randomUUID()`, for each action, and reuse it only to retry that same action. A key reused for an edited request gets a `422`.
 
 ## Contributing
 
-mitionjs is open source. Issues and pull requests are welcome on [GitHub](https://github.com/the-happy-programmer/mitionjs); see the [contributing guide](https://github.com/the-happy-programmer/mitionjs/blob/main/CONTRIBUTING.md). Report vulnerabilities privately, as described in the [security policy](https://github.com/the-happy-programmer/mitionjs/blob/main/SECURITY.md).
+mitionjs is open source. Issues and pull requests are welcome on [GitHub](https://github.com/the-happy-programmer/mitionjs). See the [contributing guide](https://github.com/the-happy-programmer/mitionjs/blob/main/CONTRIBUTING.md). Report vulnerabilities privately, as described in the [security policy](https://github.com/the-happy-programmer/mitionjs/blob/main/SECURITY.md).
 
 ## License
 

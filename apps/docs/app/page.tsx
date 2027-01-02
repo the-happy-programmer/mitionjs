@@ -7,12 +7,14 @@ import { cn } from "@repo/ui/lib/utils";
 import { GridMark } from "@/components/grid-mark";
 import { GridRow } from "@/components/grid-row";
 import { HeroChecks } from "@/components/hero-checks";
+import { JsonLd } from "@/components/json-ld";
 import { RequestLab } from "@/components/request-lab";
 import { CLIENT_EXAMPLE, FEATURES, HERO_TITLE, INSTALL_COMMAND } from "@/constants/home";
 import { STAGES } from "@/constants/lab";
 import { SITE_DESCRIPTION } from "@/constants/site";
 import { labRouteSource, runLab } from "@/lib/lab/run";
 import { pageMetadata } from "@/lib/metadata";
+import { homeStructuredData } from "@/lib/structured-data";
 import type { LabItem, LabResult } from "@/types/lab";
 
 export const metadata = pageMetadata({ description: SITE_DESCRIPTION, path: "/", type: "website" });
@@ -57,6 +59,7 @@ export default async function Home() {
 
   return (
     <main id="main">
+      <JsonLd data={homeStructuredData()} />
       <GridRow>
         <HeroChecks stages={STAGES}>
           <div className="relative grid justify-items-start gap-8 px-5 pt-20 pb-16 sm:px-10 sm:pt-28 sm:pb-20">

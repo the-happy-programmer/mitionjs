@@ -5,7 +5,15 @@ import { ThemeProvider } from "@repo/ui/components/theme-provider";
 import { Analytics } from "@vercel/analytics/next";
 import { cn } from "@repo/ui/lib/utils";
 import { SiteHeader } from "@/components/site-header";
-import { SITE_DESCRIPTION, SITE_LOCALE, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE } from "@/constants/site";
+import {
+  INDEXABLE_ROBOTS,
+  SITE_DESCRIPTION,
+  SITE_LOCALE,
+  SITE_NAME,
+  SITE_TITLE,
+  TITLE_TEMPLATE,
+  UNINDEXED_ROBOTS,
+} from "@/constants/site";
 import { allowsIndexing, googleSiteVerification, siteUrl } from "@/lib/site";
 
 const googleVerification = googleSiteVerification();
@@ -27,7 +35,7 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
   },
   twitter: { card: "summary_large_image" },
-  ...(!allowsIndexing() && { robots: { index: false, follow: false } }),
+  robots: allowsIndexing() ? INDEXABLE_ROBOTS : UNINDEXED_ROBOTS,
   ...(googleVerification && { verification: { google: googleVerification } }),
 };
 

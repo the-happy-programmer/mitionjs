@@ -24,8 +24,11 @@ Shared, reusable UI (shadcn components, code blocks, callouts, the theme switche
 
 - Every page sets its metadata with `pageMetadata()` or `docMetadata()` from `lib/metadata.ts`: title, description, canonical URL and Open Graph tags. Next.js replaces a layout's `openGraph` rather than merging it, so don't set `openGraph` by hand.
 - The public origin comes from `siteUrl()` in `lib/site.ts`: `SITE_URL`, else Vercel's production domain, else localhost. Its environment variables are validated by `SITE_ENV_SCHEMA` in `constants/env.ts`; add any new one there and to `env` in `turbo.json`.
-- `app/sitemap.ts` lists the home page plus `NAV`. `app/robots.ts` and the root layout block indexing on Vercel preview builds.
-- `app/opengraph-image.tsx` renders the link preview at build time. Its colours mirror the theme in `constants/og.ts`, because generated images can't read CSS variables.
+- `app/sitemap.ts` lists the home page plus `NAV`. `app/robots.ts` and the root layout block indexing on Vercel preview builds; production builds allow large image previews and full snippets.
+- Link previews are rendered at build time by `renderOgImage()` in `lib/og-image.tsx`: `app/opengraph-image.tsx` for the home page, and `app/og/[...path]/route.tsx` for each docs page (its section and title from `NAV`, served at `/og` plus the page's path). Their colours mirror the theme in `constants/og.ts`, because generated images can't read CSS variables.
+- `app/apple-icon.tsx` draws the iOS icon from `app/icon.svg`, so change the favicon there only.
+- The home page carries JSON-LD (`lib/structured-data.ts`, rendered by `components/json-ld.tsx`): `WebSite`, which gives search results the site's name, and `SoftwareSourceCode`. `JsonLd` renders the JSON as the script's text, so it needs no `dangerouslySetInnerHTML`.
+- The Vercel firewall must let link-preview bots through. Bot protection set to "challenge" answers them with a checkpoint page, and previews show nothing.
 
 ## Server and client components
 
