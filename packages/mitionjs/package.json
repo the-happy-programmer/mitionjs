@@ -61,7 +61,7 @@
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "esbuild": "^0.28.2",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "hono": "^5.0.6",
     "typescript": "6.0.3",
     "valibot": "^1.6.0",
