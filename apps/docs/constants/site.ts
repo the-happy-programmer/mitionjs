@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 export const SITE_NAME = "mitionjs";
 export const SITE_TITLE = "mitionjs: type-safe, secure API routes for Next.js and Hono";
 export const SITE_DESCRIPTION =
@@ -13,3 +15,16 @@ export const LOCAL_SITE_URL = "http://localhost:3000";
 export const GITHUB_REPO = "the-happy-programmer/mitionjs";
 export const GITHUB_URL = `https://github.com/${GITHUB_REPO}`;
 export const NPM_URL = "https://www.npmjs.com/package/mitionjs";
+
+/**
+ * Robots rules for an indexable build. Lets search engines show large image previews
+ * and full snippets, which they otherwise limit.
+ */
+export const INDEXABLE_ROBOTS: Metadata["robots"] = {
+  index: true,
+  follow: true,
+  googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+};
+
+/** Robots rules for Vercel previews and dev builds, which stay out of search results. */
+export const UNINDEXED_ROBOTS: Metadata["robots"] = { index: false, follow: false };

@@ -6,4 +6,6 @@ export interface PageMetadataInput {
   /** The page's path, e.g. "/docs/hono". Becomes its canonical URL. */
   path: string;
   type: "website" | "article";
+  /** The link preview. Omit to use the site's own (app/opengraph-image.tsx). */
+  image?: { path: string; alt: string };
 }

@@ -64,7 +64,7 @@ const PublicUser = z.object({ id: z.string(), name: z.string() });
 export const GET = api.output(PublicUser).handle(() => db.users.findOrThrow(id)); // passwordHash, email and so on are removed
 ```
 
-If the handler returns data that doesn't match the schema, the client gets a `500` and the details go to `onError`. The invalid data is never sent. With an output schema, a handler that can return nothing doesn't compile; throw a `MitionError(404)` for a missing record.
+If the handler returns data that doesn't match the schema, the client gets a `500` and the details go to `onError`. The invalid data is never sent. With an output schema, a handler that can return nothing doesn't compile. Throw a `MitionError(404)` for a missing record instead.
 
 A handler that returns a `Response` skips output validation, because mitionjs can't read a body you built yourself. Return data when you want it checked.
 

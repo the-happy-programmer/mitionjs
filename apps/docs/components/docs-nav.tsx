@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { cn } from "@repo/ui/lib/utils";
 import { NAV, NAV_PAGES } from "@/constants/nav";
+import { findNavEntry } from "@/lib/nav";
 
 const sidebarLink =
   "relative block px-5 py-1.5 text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground";
@@ -22,8 +23,7 @@ export function DocsSidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
-  const group = NAV.find((candidate) => candidate.pages.some((page) => page.href === pathname));
-  const current = group?.pages.find((page) => page.href === pathname);
+  const entry = findNavEntry(pathname);
 
   function close() {
     setOpen(false);
@@ -45,13 +45,13 @@ export function DocsSidebar() {
         onClick={() => setOpen(!open)}
         className="flex h-12 w-full items-center gap-2 px-5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:hidden"
       >
-        <span className="text-muted-foreground">{group?.title ?? "Documentation"}</span>
-        {current ? (
+        <span className="text-muted-foreground">{entry?.group.title ?? "Documentation"}</span>
+        {entry ? (
           <>
             <span aria-hidden="true" className="text-muted-foreground">
               /
             </span>
-            <span className="truncate font-medium">{current.title}</span>
+            <span className="truncate font-medium">{entry.page.title}</span>
           </>
         ) : null}
         <ChevronDown
