@@ -1,6 +1,7 @@
 import { MitionError } from "../errors.js";
 import type { MiddlewareArgs } from "../types.js";
-import { assertName, assertPositive, fromStore } from "./checks.js";
+import { assertPositive } from "../assert.js";
+import { assertName, fromStore } from "./checks.js";
 import { DEFAULT_RATE_LIMIT_NAME } from "./constants.js";
 import { memoryRateLimitStore } from "./memory-stores.js";
 import type { RateLimitOptions } from "./types.js";

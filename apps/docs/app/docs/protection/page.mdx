@@ -2,7 +2,7 @@ import { docMetadata } from "@/lib/metadata";
 
 export const metadata = docMetadata(
   "/docs/protection",
-  "Rate limits, concurrency limits, idempotency keys, strict bearer auth, request IDs and timeouts from mitionjs/protect, with pluggable stores and no dependencies.",
+  "Rate limits, concurrency limits, idempotency keys, bearer auth, request IDs and timeouts for your API routes, from mitionjs/protect. No dependencies.",
 );
 
 # Abuse protection
@@ -72,16 +72,19 @@ Keys only match within one `scope`, so a client can never receive someone else's
 
 Server errors and `429`s aren't saved: the request didn't really run, so a retry runs it. `GET`, `HEAD` and `OPTIONS` pass straight through.
 
-To tell requests apart, the wrapper hashes the method, path, query and body. It reads a copy of the body, stopping at `maxBodySize`, and the route still parses the original.
+To tell requests apart, the wrapper hashes the method, path, query and body. It reads a copy of the body, stopping at `maxBodySize`, and the route still parses the original. The random boundary of a multipart body is left out, because fetch picks a new one every time it sends a `FormData`, so a retried upload matches.
 
-| Option        | Default         | Description                                              |
-| ------------- | --------------- | -------------------------------------------------------- |
-| `scope`       | required        | Whose keys these are, usually the user's id.             |
-| `required`    | `true`          | Refuse unsafe requests that have no key.                 |
-| `ttlMs`       | 24 hours        | How long a key and its response are kept.                |
-| `maxBodySize` | `1048576`       | Largest body hashed. Match the route's `bodySize` limit. |
-| `name`        | `"idempotency"` | Names these keys in a shared store.                      |
-| `store`       | in-memory       | Where keys are kept.                                     |
+The response is saved before it's sent, reading a copy up to `maxResponseSize`. A larger response, or an event stream (`text/event-stream`), is sent but not saved. Its key stays claimed until `ttlMs`, so retries get `409` rather than running the request twice. Don't put `idempotency()` on streaming routes: their response only goes out once the stream ends.
+
+| Option            | Default         | Description                                              |
+| ----------------- | --------------- | -------------------------------------------------------- |
+| `scope`           | required        | Whose keys these are, usually the user's id.             |
+| `required`        | `true`          | Refuse unsafe requests that have no key.                 |
+| `ttlMs`           | 24 hours        | How long a key and its response are kept.                |
+| `maxBodySize`     | `1048576`       | Largest body hashed. Match the route's `bodySize` limit. |
+| `maxResponseSize` | `1048576`       | Largest response saved for replay.                       |
+| `name`            | `"idempotency"` | Names these keys in a shared store.                      |
+| `store`           | in-memory       | Where keys are kept.                                     |
 
 Clients generate a new key, such as `crypto.randomUUID()`, for each action and reuse it only when retrying that action. A key is 1 to 255 visible ASCII characters. With the [typed client](/docs/client):
 
@@ -144,7 +147,7 @@ export const api = mition({
 
 Add it first, so later middleware and their errors have an ID. A CSRF rejection happens before any middleware, so it has none.
 
-An incoming `X-Request-Id` is ignored, because clients can send anything. Set `trustIncoming: true` when your own load balancer sets it. Even then, only IDs of up to 128 letters, digits, `-`, `_`, `.` and `:` are used, so an ID can't inject anything into your logs.
+An incoming `X-Request-Id` is ignored, because clients can send anything. Set `trustIncoming: true` when your own load balancer sets it. Even then, only IDs of up to 128 letters, digits, `-`, `_`, `.` and `:` are used, so an ID can't inject anything into your logs. A `header` that isn't a valid header name throws when the middleware is created.
 
 ## Timeouts
 
@@ -158,6 +161,8 @@ export const GET = api.wrap(timeout(10_000)).handle(async ({ ctx }) => {
 ```
 
 JavaScript can't stop a running function, so pass the signal to `fetch` and database calls. A handler that ignores the signal keeps running after the `504` is sent, and whatever it throws later still reaches `onError`.
+
+`ms` can be at most `2147483647` (about 24.8 days), the longest delay timers support. Add `timeout()` before `inFlight()` and `idempotency()`: inside them, its `504` would free the slot or key while the handler still runs, so a retry could run alongside it. In that order, requests fail with a `500` and `onError` gets a `TypeError` saying so.
 
 ## Putting it together
 
@@ -178,7 +183,7 @@ export const expensive = authed
 - `requestId()` first, so everything after it has an ID.
 - Auth before the limits, so they can key by user.
 - `rateLimit()` before the wrappers: a refused request shouldn't take a slot or a key.
-- `timeout()` before `inFlight()`, so a timed-out handler that's still running keeps its slot.
+- `timeout()` before `inFlight()` and `idempotency()`, so a timed-out handler that's still running keeps its slot and key. The other order fails every request with a `TypeError`.
 
 ## Stores
 

@@ -28,5 +28,17 @@ export const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
 /** Incoming request IDs that are safe to log and echo. */
 export const REQUEST_ID_PATTERN = /^[\w\-.:]{1,128}$/;
 
+/** The `boundary` parameter of a multipart Content-Type, quoted or not. */
+export const MULTIPART_BOUNDARY_PATTERN = /;\s*boundary=(?:"([^"]+)"|([^\s;]+))/i;
+
+/** Bytes turned into text per `String.fromCharCode` call, well under engines' argument limits. */
+export const BYTE_STRING_CHUNK = 8192;
+
+/** Responses of this type never end, so they are never saved for replay. */
+export const EVENT_STREAM_MEDIA_TYPE = "text/event-stream";
+
+/** The longest delay timers support (2^31 - 1 ms, about 24.8 days). Longer ones fire at once. */
+export const MAX_TIMEOUT_MS = 2_147_483_647;
+
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 export const IDEMPOTENCY_REPLAYED_HEADER = "idempotent-replayed";

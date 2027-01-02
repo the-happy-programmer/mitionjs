@@ -1,6 +1,6 @@
 import { MitionError } from "../errors.js";
 import type { MaybePromise, MiddlewareArgs } from "../types.js";
-import { assertPositive } from "./checks.js";
+import { assertPositive } from "../assert.js";
 import { BEARER_PATTERN, DEFAULT_BEARER_MAX_LENGTH } from "./constants.js";
 import type { BearerOptions } from "./types.js";
 

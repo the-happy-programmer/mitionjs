@@ -349,6 +349,66 @@ describe("idempotency", () => {
     expect(handler).toHaveBeenCalledTimes(2);
   });
 
+  it("replays a retried multipart form, though fetch picks a new boundary each send", async () => {
+    const handler = vi.fn(() => ({ uploaded: true }));
+    const POST = authed
+      .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id }))
+      .body(z.object({ title: z.string(), file: z.instanceof(File) }))
+      .handle(handler);
+    const upload = (bytes: number[]) => {
+      const form = new FormData();
+      form.append("title", "avatar");
+      form.append("file", new File([new Uint8Array(bytes)], "a.png", { type: "image/png" }));
+      return req({ method: "POST", headers: { "x-user": "a", "idempotency-key": "k1" }, body: form });
+    };
+    const [first, retry] = [upload([0, 159, 255]), upload([0, 159, 255])];
+    expect(first.headers.get("content-type")).not.toBe(retry.headers.get("content-type"));
+
+    expect((await POST(first)).status).toBe(200);
+    const replayed = await POST(retry);
+    expect(replayed.headers.get("idempotent-replayed")).toBe("true");
+    expect(handler).toHaveBeenCalledTimes(1);
+    // A different file under the same key is still caught, binary bytes included.
+    expect((await POST(upload([0, 159, 254]))).status).toBe(422);
+  });
+
+  it("sends an event stream straight away, without saving it, and never runs it twice", async () => {
+    const handler = vi.fn(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode("data: 1\n\n")); // and never closes
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const POST = authed.wrap(idempotency({ scope: ({ ctx }) => ctx.user.id })).handle(handler);
+    const send = () => POST(req({ method: "POST", headers: { "x-user": "a", "idempotency-key": "k1" } }));
+
+    const res = await send();
+    expect(res.headers.get("content-type")).toBe("text/event-stream");
+    await res.body?.cancel();
+    expect((await send()).status).toBe(409);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't save a response over maxResponseSize, and keeps the key claimed", async () => {
+    const handler = vi.fn(() => ({ data: "x".repeat(100) }));
+    const POST = authed
+      .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id, maxResponseSize: 50 }))
+      .handle(handler);
+    const send = () => POST(req({ method: "POST", headers: { "x-user": "a", "idempotency-key": "k1" } }));
+
+    const res = await send();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: "x".repeat(100) });
+    expect((await send()).status).toBe(409);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(() => idempotency({ scope: () => "a", maxResponseSize: Number.NaN })).toThrow(TypeError);
+  });
+
   it("fails closed when the store can't claim the key", async () => {
     const handler = vi.fn(() => "ok");
     const POST = mition()
@@ -441,6 +501,10 @@ describe("requestId", () => {
     expect(onError).toHaveBeenCalledOnce();
   });
 
+  it("refuses an invalid header name at startup", () => {
+    expect(() => requestId({ header: "x request id" })).toThrow(TypeError);
+  });
+
   it("ignores an incoming ID unless trusted, and then only a safe one", async () => {
     const echo = (trustIncoming: boolean) =>
       mition()
@@ -470,6 +534,60 @@ describe("timeout", () => {
     expect(res.status).toBe(504);
     expect(signal?.aborted).toBe(true);
     expect(signal?.reason).toBeInstanceOf(DOMException);
+  });
+
+  it("refuses a delay timers can't hold, which would fire at once", () => {
+    expect(() => timeout(2 ** 31)).toThrow(TypeError);
+    expect(() => timeout(2 ** 31 - 1)).not.toThrow();
+  });
+
+  it("refuses to run inside idempotency(), where its 504 would let a retry run twice", async () => {
+    const handler = vi.fn(() => ({ charged: true }));
+    const POST = authed
+      .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id }))
+      .wrap(timeout(1000))
+      .handle(handler);
+    const send = () => POST(req({ method: "POST", headers: { "x-user": "a", "idempotency-key": "k1" } }));
+
+    expect((await send()).status).toBe(500);
+    expect((await send()).status).toBe(500);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("refuses to run inside inFlight(), where its 504 would free the slot early", async () => {
+    const handler = vi.fn(() => 1);
+    const GET = authed
+      .wrap(inFlight({ key: ({ ctx }) => ctx.user.id, max: 1 }))
+      .wrap(timeout(1000))
+      .handle(handler);
+    expect((await GET(as("a"))).status).toBe(500);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("runs before inFlight() and idempotency(), keeping the key claimed past the 504", async () => {
+    vi.useFakeTimers();
+    const { open, opened } = gate();
+    const handler = vi.fn(async () => {
+      await opened;
+      return { charged: true };
+    });
+    const POST = authed
+      .wrap(timeout(1000))
+      .wrap(inFlight({ key: ({ ctx }) => ctx.user.id, max: 1 }))
+      .wrap(idempotency({ scope: ({ ctx }) => ctx.user.id }))
+      .handle(handler);
+    const send = () => POST(req({ method: "POST", headers: { "x-user": "a", "idempotency-key": "k1" } }));
+
+    const first = send();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await first).status).toBe(504);
+    // The handler still runs: the slot is still taken.
+    expect((await send()).status).toBe(429);
+    open();
+    await vi.advanceTimersByTimeAsync(0);
+    const replayed = await send();
+    expect(replayed.headers.get("idempotent-replayed")).toBe("true");
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("lets a fast handler answer and clears the timer", async () => {
